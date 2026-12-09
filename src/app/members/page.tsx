@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
@@ -31,6 +31,37 @@ const colorPalette = [
   "#000000",
 ];
 
+const ColorPalette = ({
+    selectedColor,
+    onSelect,
+  }: {
+    selectedColor: string;
+    onSelect: (color: string) => void;
+  }) => {
+    return (
+      <div className="grid grid-cols-6 gap-3">
+        {colorPalette.map((color) => (
+          <button
+            key={color}
+            type="button"
+            onClick={() => onSelect(color)}
+            className={`flex h-10 items-center justify-center rounded-full border-4 transition-all ${
+              selectedColor === color
+                ? "scale-105 border-purple-700"
+                : "border-transparent"
+            }`}
+            style={{ backgroundColor: color }}
+          >
+            {selectedColor === color && (
+              <span className="text-xl font-bold text-white">✓</span>
+            )}
+          </button>
+        ))}
+      </div>
+    );
+  };
+
+
 export default function MembersPage() {
   const router = useRouter();
 
@@ -44,6 +75,25 @@ export default function MembersPage() {
   const [editingMember, setEditingMember] = useState<Member | null>(null);
   const [editName, setEditName] = useState("");
   const [editColor, setEditColor] = useState(colorPalette[0]);
+
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const modalOpen = showAdd || editingMember !== null;
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!modalOpen || !dialog) return;
+    dialog.showModal();
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      dialog.close();
+      document.body.style.overflow = previous;
+    };
+  }, [modalOpen]);
+
+  const closeModal = () => {
+    setShowAdd(false);
+    setEditingMember(null);
+  };
 
   const fetchLoginUser = async () => {
     const {
@@ -198,35 +248,6 @@ export default function MembersPage() {
     fetchMembers();
   };
 
-  const ColorPalette = ({
-    selectedColor,
-    onSelect,
-  }: {
-    selectedColor: string;
-    onSelect: (color: string) => void;
-  }) => {
-    return (
-      <div className="grid grid-cols-6 gap-3">
-        {colorPalette.map((color) => (
-          <button
-            key={color}
-            type="button"
-            onClick={() => onSelect(color)}
-            className={`flex h-10 items-center justify-center rounded-full border-4 transition-all ${
-              selectedColor === color
-                ? "scale-105 border-purple-700"
-                : "border-transparent"
-            }`}
-            style={{ backgroundColor: color }}
-          >
-            {selectedColor === color && (
-              <span className="text-xl font-bold text-white">✓</span>
-            )}
-          </button>
-        ))}
-      </div>
-    );
-  };
 
   return (
     <main className="min-h-screen bg-gray-100 p-4">
@@ -263,7 +284,7 @@ export default function MembersPage() {
               <div className="flex gap-2">
                 <button
                   onClick={() => startEdit(member)}
-                  className="rounded-lg bg-blue-500 px-3 py-2 text-sm font-bold text-white"
+                  className="rounded-lg bg-purple-700 px-3 py-2 text-sm font-bold text-white"
                 >
                   編集
                 </button>
@@ -282,7 +303,7 @@ export default function MembersPage() {
 
       <button
         onClick={() => {
-          setShowAdd(!showAdd);
+          setShowAdd(true);
           setEditingMember(null);
         }}
         className="mt-6 w-full rounded-xl bg-purple-700 py-3 font-bold text-white"
@@ -290,8 +311,13 @@ export default function MembersPage() {
         ＋ メンバー追加
       </button>
 
+      <dialog ref={dialogRef} aria-label={editingMember ? "メンバー編集" : "メンバー追加"}
+        onCancel={(event) => { event.preventDefault(); closeModal(); }}
+        style={{ position: "fixed", inset: 0, margin: "auto", width: "calc(100% - 32px)", maxWidth: 440, maxHeight: "85dvh", overflowY: "auto", background: "#151515", color: "#fafafa", border: "1px solid #365c42", borderRadius: 16, padding: 16 }}
+        className="backdrop:bg-black/75">
+        <button type="button" onClick={closeModal} aria-label="閉じる" className="float-right px-3 py-1 text-xl">×</button>
       {showAdd && (
-        <div className="mt-4 rounded-xl bg-white p-4 shadow">
+        <div className="pt-2">
           <h2 className="mb-4 text-lg font-bold">メンバー追加</h2>
 
           <div className="space-y-4">
@@ -322,12 +348,13 @@ export default function MembersPage() {
             >
               登録
             </button>
+            <button type="button" onClick={closeModal} className="w-full rounded-xl border border-gray-300 py-3">キャンセル</button>
           </div>
         </div>
       )}
 
       {editingMember && (
-        <div className="mt-4 rounded-xl bg-white p-4 shadow">
+        <div className="pt-2">
           <h2 className="mb-4 text-lg font-bold">メンバー編集</h2>
 
           <div className="space-y-4">
@@ -366,6 +393,7 @@ export default function MembersPage() {
           </div>
         </div>
       )}
+      </dialog>
     </main>
   );
 }
