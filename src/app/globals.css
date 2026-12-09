@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  --background: #090e0b;
+  --background: #090909;
   --foreground: #f8fafc;
 }
 
@@ -40,23 +40,23 @@ a {
   text-decoration: none;
 }
 
-/* Forest dark theme: preserve existing utility class names and layouts. */
+/* Black and forest accent theme: preserve existing utility class names and layouts. */
 :root { color-scheme: dark; }
 @theme {
   --color-white: #ffffff;
-  --color-gray-100: #1e2e24;
-  --color-gray-200: #304638;
-  --color-gray-300: #40584a;
-  --color-gray-400: #52665a;
-  --color-gray-500: #a5b5ab;
-  --color-gray-600: #b5c4ba;
-  --color-gray-700: #c8d5cd;
-  --color-gray-800: #e0e9e3;
+  --color-gray-100: #222222;
+  --color-gray-200: #333333;
+  --color-gray-300: #444444;
+  --color-gray-400: #525252;
+  --color-gray-500: #a1a1aa;
+  --color-gray-600: #b5b5bd;
+  --color-gray-700: #d4d4d8;
+  --color-gray-800: #e4e4e7;
   --color-gray-900: #f8fafc;
-  --color-purple-50: #18291f;
-  --color-purple-100: #20382a;
-  --color-purple-200: #304638;
-  --color-purple-300: #405d49;
+  --color-purple-50: #1c1c1c;
+  --color-purple-100: #222222;
+  --color-purple-200: #333333;
+  --color-purple-300: #383838;
   --color-purple-500: #508b65;
   --color-purple-600: #328451;
   --color-purple-700: #267344;
@@ -68,23 +68,38 @@ a {
   --color-red-100: #3b2027;
   --color-red-600: #fb7185;
   --color-red-700: #fb7185;
-  --color-blue-50: #182b32;
-  --color-sky-100: #090e0b;
-  --color-blue-200: #142019;
+  --color-blue-50: #222222;
+  --color-sky-100: #090909;
+  --color-blue-200: #141414;
   --color-sky-600: #7dd3fc;
   --color-amber-700: #fbbf24;
 }
 @layer utilities {
-  .bg-white { background-color: #142019; }
+  .bg-white { background-color: #141414; }
   .text-purple-700 { color: #86c99d; }
   .text-black { color: #f8fafc; }
   .bg-red-600 { background-color: #b91c1c; }
-  .border-purple-700 { border-color: #42654d; }
+  .border-purple-700 { border-color: #365c42; }
 }
 input:not([type="checkbox"]):not([type="radio"]):not([type="color"]), select, textarea {
-  background-color: #1e2e24;
+  background-color: #222222;
   color: #f8fafc;
   caret-color: #86c99d;
 }
-input::placeholder, textarea::placeholder { color: #a5b5ab; opacity: 1; }
+input::placeholder, textarea::placeholder { color: #a1a1aa; opacity: 1; }
 :focus-visible { outline: 2px solid #86c99d; outline-offset: 2px; }
+
+/* Keep page backgrounds neutral black, not the lighter input surface. */
+main.min-h-screen.bg-gray-100 { background-color: var(--background); }
+
+/* Neutral surfaces, forest accents. Unlayered rules override Tailwind utilities. */
+html, body { background-color: #090909; }
+main.min-h-screen, .min-h-screen.bg-gray-100, .min-h-screen.bg-white { background-color: #090909; background-image: none; }
+.bg-white { background-color: #141414; }
+.bg-purple-50 { background-color: #1c1c1c; }
+.bg-purple-100, .bg-gray-100 { background-color: #222222; }
+.bg-gray-200 { background-color: #333333; }
+.border-purple-100, .border-purple-200, .border-purple-300, .border-purple-700 { border-color: #365c42; }
+.border-purple-500, .border-purple-600 { border-color: #508b65; }
+.hover\:border-purple-600:hover { border-color: #86c99d; }
+main.min-h-screen.bg-gray-100, main.min-h-screen.bg-white { background-color: #090909; }
