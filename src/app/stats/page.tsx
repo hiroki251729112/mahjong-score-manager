@@ -195,11 +195,11 @@ export default function StatsPage() {
     const list = filtered.filter(e => e.memberId === selectedId);
     const grouped: { key: string; label: string; score: number }[] = [];
     for (const e of list) {
-      const key = trendMode === "score" ? `${e.gameId}` : `${e.matchId}`;
+      const key = `${e.gameId}`;
       const amount = trendMode === "score" ? e.score : e.scoreMoney + e.chipMoney;
       const prev = grouped[grouped.length - 1];
       if (prev && prev.key === key) prev.score += amount;
-      else grouped.push({ key, label: trendMode === "score" ? `${grouped.length + 1}半荘` : dateLabel(e.date), score: amount });
+      else grouped.push({ key, label: `${grouped.length + 1}半荘`, score: amount });
     }
     let cumulative = 0;
     return { values: grouped.length ? [0, ...grouped.map(g => cumulative += g.score)] : [], labels: grouped.length ? ["開始", ...grouped.map(g => g.label)] : [], count: grouped.length };
@@ -270,7 +270,7 @@ export default function StatsPage() {
           </div>
           <button className="w-full rounded-xl bg-purple-700 p-3 font-bold text-white" onClick={()=>setTab("trend")}>このメンバーのスコア推移を見る ›</button>
         </section>}
-        {tab === "trend" && <section className="space-y-4"><div className="rounded-xl bg-white p-4 shadow-sm"><div className="mb-4 flex rounded-lg bg-purple-100 p-1"><button onClick={()=>setTrendMode("score")} className={`flex-1 rounded-md py-2 text-sm font-bold ${trendMode === "score" ? "bg-purple-700 text-white" : "text-purple-800"}`}>累計スコア</button><button onClick={()=>setTrendMode("money")} className={`flex-1 rounded-md py-2 text-sm font-bold ${trendMode === "money" ? "bg-purple-700 text-white" : "text-purple-800"}`}>累計収支</button></div><h2 className="mb-1 font-bold">{trendMode === "money" ? "累計収支の推移" : "累計スコアの推移"}</h2><p className="mb-2 text-xs text-gray-500">{trendMode === "score" ? "1半荘ごと" : "1回の対戦ごと"}に合計して表示 · {trend.count}件</p><LineGraph values={trend.values} labels={trend.labels} money={trendMode === "money"}/>{trendMode === "money" && <p className="mt-2 text-xs text-gray-500">スコア・チップ収支のみ（場代・追加支出を除く）</p>}<p className="mt-2 text-center text-xs text-gray-500">横軸：{trendMode === "score" ? "半荘の順番" : "対戦日"}　縦軸：{trendMode === "money" ? "累計収支（円）" : "累計スコア"}</p></div><div className="rounded-xl bg-white p-4 shadow-sm">
+        {tab === "trend" && <section className="space-y-4"><div className="rounded-xl bg-white p-4 shadow-sm"><div className="mb-4 flex rounded-lg bg-purple-100 p-1"><button onClick={()=>setTrendMode("score")} className={`flex-1 rounded-md py-2 text-sm font-bold ${trendMode === "score" ? "bg-purple-700 text-white" : "text-purple-800"}`}>累計スコア</button><button onClick={()=>setTrendMode("money")} className={`flex-1 rounded-md py-2 text-sm font-bold ${trendMode === "money" ? "bg-purple-700 text-white" : "text-purple-800"}`}>累計収支</button></div><h2 className="mb-1 font-bold">{trendMode === "money" ? "累計収支の推移" : "累計スコアの推移"}</h2><p className="mb-2 text-xs text-gray-500">1半荘ごとに合計して表示 · {trend.count}件</p><LineGraph values={trend.values} labels={trend.labels} money={trendMode === "money"}/>{trendMode === "money" && <p className="mt-2 text-xs text-gray-500">スコア・チップ収支のみ（場代・追加支出を除く）</p>}<p className="mt-2 text-center text-xs text-gray-500">横軸：半荘の順番　縦軸：{trendMode === "money" ? "累計収支（円）" : "累計スコア"}</p></div><div className="rounded-xl bg-white p-4 shadow-sm">
           <h2 className="font-bold">移動平均スコア</h2>
           <p className="mt-1 mb-3 text-xs text-gray-500">直近の5半荘または10半荘の平均スコアを、1半荘進むごとに計算したグラフです。上向きなら最近の成績が改善傾向、下向きなら低下傾向にあることが分かります。短期的な大勝ち・大負けの影響をならして調子を確認できます。期間内の記録だけで計算します。</p>
           <div className="mb-3 flex rounded-lg bg-purple-100 p-1">{([5,10] as const).map(n=><button key={n} onClick={()=>setAverageWindow(n)} className={`flex-1 rounded-md py-2 text-sm font-bold ${averageWindow===n?'bg-purple-700 text-white':'text-purple-800'}`}>直近{n}半荘</button>)}</div>
