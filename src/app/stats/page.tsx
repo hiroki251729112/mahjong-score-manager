@@ -15,7 +15,7 @@ type Period = "all" | "year" | "30days";
 type Unit = "game" | "match";
 
 const signed = (n: number, digits = 0) => `${n > 0 ? "+" : ""}${n.toFixed(digits)}`;
-const scoreColor = (n: number) => n > 0 ? "text-green-600" : n < 0 ? "text-red-600" : "text-gray-500";
+const scoreColor = (n: number) => n > 0 ? "text-score-positive" : n < 0 ? "text-score-negative" : "text-gray-500";
 const dateLabel = (d: string) => d.replace(/-/g, "/").slice(5, 10);
 // Keep the conversion consistent with the existing match settlement screen.
 const rateToYen = (rate: string | null) => {
@@ -49,11 +49,11 @@ function LineGraph({ values, labels }: { values: number[]; labels: string[] }) {
   const labelIndices = Array.from(new Set([0, Math.floor((values.length - 1) / 2), values.length - 1]));
   return <div className="w-full overflow-hidden">
     <svg viewBox={`0 0 ${width} ${height}`} className="w-full" role="img" aria-label="累計スコア推移グラフ">
-      {ticks.map((v, i) => <g key={i}><line x1={left} x2={width - right} y1={y(v)} y2={y(v)} stroke="#304638"/><text x={left - 5} y={y(v) + 4} textAnchor="end" fontSize="10" fill="#a5b5ab">{Math.round(v)}</text></g>)}
+      {ticks.map((v, i) => <g key={i}><line x1={left} x2={width - right} y1={y(v)} y2={y(v)} stroke="#333336"/><text x={left - 5} y={y(v) + 4} textAnchor="end" fontSize="10" fill="#a1a1aa">{Math.round(v)}</text></g>)}
       <line x1={left} x2={width - right} y1={y(0)} y2={y(0)} stroke="#86c99d" strokeDasharray="4 4" />
       <path d={path} fill="none" stroke="#86c99d" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
       {values.length <= 35 && values.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r="2.7" fill="#86c99d" />)}
-      {labelIndices.map(i => <text key={i} x={x(i)} y={height - 11} textAnchor={i === 0 ? "start" : i === values.length - 1 ? "end" : "middle"} fontSize="10" fill="#a5b5ab">{labels[i]}</text>)}
+      {labelIndices.map(i => <text key={i} x={x(i)} y={height - 11} textAnchor={i === 0 ? "start" : i === values.length - 1 ? "end" : "middle"} fontSize="10" fill="#a1a1aa">{labels[i]}</text>)}
     </svg>
   </div>;
 }
@@ -117,10 +117,10 @@ function MovingAverageGraph({ scores, windowSize }: { scores: number[]; windowSi
   const y = (v: number) => top + (max-v)/(max-min)*(height-top-bottom);
   const path = valid.map((v,i)=>`${i===0?'M':'L'}${x(i).toFixed(2)},${y(v).toFixed(2)}`).join(' ');
   return <svg viewBox={`0 0 ${width} ${height}`} className="w-full" role="img" aria-label={`${windowSize}半荘移動平均グラフ`}>
-    {[min,0,max].map((v,i)=><g key={i}><line x1={left} x2={width-right} y1={y(v)} y2={y(v)} stroke={v===0?'#86c99d':'#304638'} strokeDasharray={v===0?'4 4':undefined}/><text x={left-5} y={y(v)+4} textAnchor="end" fontSize="10" fill="#a5b5ab">{v.toFixed(0)}</text></g>)}
+    {[min,0,max].map((v,i)=><g key={i}><line x1={left} x2={width-right} y1={y(v)} y2={y(v)} stroke={v===0?'#86c99d':'#333336'} strokeDasharray={v===0?'4 4':undefined}/><text x={left-5} y={y(v)+4} textAnchor="end" fontSize="10" fill="#a1a1aa">{v.toFixed(0)}</text></g>)}
     <path d={path} stroke="#86c99d" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" fill="none"/>
-    <text x={left} y={height-8} fontSize="10" fill="#a5b5ab">{windowSize}半荘目</text>
-    <text x={width-right} y={height-8} textAnchor="end" fontSize="10" fill="#a5b5ab">{scores.length}半荘目</text>
+    <text x={left} y={height-8} fontSize="10" fill="#a1a1aa">{windowSize}半荘目</text>
+    <text x={width-right} y={height-8} textAnchor="end" fontSize="10" fill="#a1a1aa">{scores.length}半荘目</text>
   </svg>;
 }
 

@@ -659,9 +659,9 @@ export default function MatchDetailPage() {
                         key={player.id}
                         className={`align-top font-bold ${
                           score > 0
-                            ? "text-green-600"
+                            ? "text-score-positive"
                             : score < 0
-                            ? "text-red-600"
+                            ? "text-score-negative"
                             : "text-gray-500"
                         } ${
                           index !== players.length - 1
@@ -712,7 +712,7 @@ export default function MatchDetailPage() {
 
                           {showChipRow && (
                             <div className="mt-1 pb-2 text-xs font-normal text-gray-500">
-                              チップ {chip !== 0 ? formatScore(chip) : "0"}
+                              チップ <span className={chip > 0 ? "text-score-positive" : chip < 0 ? "text-score-negative" : "text-gray-500"}>{formatScore(chip)}</span>
                             </div>
                           )}
                         </div>
@@ -793,9 +793,9 @@ export default function MatchDetailPage() {
                               key={player.id}
                               className={`py-2 font-bold ${
                                 score > 0
-                                  ? "text-green-600"
+                                  ? "text-score-positive"
                                   : score < 0
-                                  ? "text-red-600"
+                                  ? "text-score-negative"
                                   : "text-gray-500"
                               } ${
                                 index !== players.length - 1
@@ -815,21 +815,18 @@ export default function MatchDetailPage() {
 
                                   <div>
                                     スコア：
-                                    {result.base_point > 0 ? "+" : ""}
-                                    {result.base_point}
+                                    <span className={result.base_point > 0 ? "text-score-positive" : result.base_point < 0 ? "text-score-negative" : "text-gray-500"}>{formatScore(result.base_point)}</span>
                                   </div>
 
                                   <div>
                                     ウマ：
-                                    {result.uma_point > 0 ? "+" : ""}
-                                    {result.uma_point}
+                                    <span className={result.uma_point > 0 ? "text-score-positive" : result.uma_point < 0 ? "text-score-negative" : "text-gray-500"}>{formatScore(result.uma_point)}</span>
                                   </div>
 
                                   {chipEnabled && result.chip !== 0 && (
                                     <div>
                                       チップ：
-                                      {result.chip > 0 ? "+" : ""}
-                                      {result.chip}
+                                      <span className={result.chip > 0 ? "text-score-positive" : result.chip < 0 ? "text-score-negative" : "text-gray-500"}>{formatScore(result.chip)}</span>
                                     </div>
                                   )}
                                 </div>
@@ -879,15 +876,15 @@ export default function MatchDetailPage() {
                 <div className="space-y-1 text-sm text-gray-600">
                   {showScoreMoney && (
                     <div>
-                      スコア：{formatScore(summary.totalScore)} × {rateValue}
-                      円 = {formatYen(summary.scoreMoney)}
+                      スコア：<span className={summary.totalScore > 0 ? "text-score-positive" : summary.totalScore < 0 ? "text-score-negative" : "text-gray-500"}>{formatScore(summary.totalScore)}</span> × {rateValue}
+                      円 = <span className={summary.scoreMoney > 0 ? "text-score-positive" : summary.scoreMoney < 0 ? "text-score-negative" : "text-gray-500"}>{formatYen(summary.scoreMoney)}</span>
                     </div>
                   )}
 
                   {showChipMoney && (
                     <div>
-                      チップ：{formatScore(summary.totalChip)}枚 × {tipValue}
-                      円 = {formatYen(summary.chipMoney)}
+                      チップ：<span className={summary.totalChip > 0 ? "text-score-positive" : summary.totalChip < 0 ? "text-score-negative" : "text-gray-500"}>{formatScore(summary.totalChip)}</span>枚 × {tipValue}
+                      円 = <span className={summary.chipMoney > 0 ? "text-score-positive" : summary.chipMoney < 0 ? "text-score-negative" : "text-gray-500"}>{formatYen(summary.chipMoney)}</span>
                     </div>
                   )}
 
@@ -895,7 +892,7 @@ export default function MatchDetailPage() {
                     <div>
                       場代：{summary.feePaid.toLocaleString()}円 -{" "}
                       {summary.feeShare.toLocaleString()}円 ={" "}
-                      {formatYen(summary.feeMoney)}
+                      <span className={summary.feeMoney > 0 ? "text-score-positive" : summary.feeMoney < 0 ? "text-score-negative" : "text-gray-500"}>{formatYen(summary.feeMoney)}</span>
                     </div>
                   )}
 
@@ -903,16 +900,16 @@ export default function MatchDetailPage() {
                     <div key={`${summary.memberId}-${expense.name}-${index}`}>
                       {expense.name}：{expense.paid.toLocaleString()}円 -{" "}
                       {expense.share.toLocaleString()}円 ={" "}
-                      {formatYen(expense.money)}
+                      <span className={expense.money > 0 ? "text-score-positive" : expense.money < 0 ? "text-score-negative" : "text-gray-500"}>{formatYen(expense.money)}</span>
                     </div>
                   ))}
 
                   <div
                     className={`pt-1 font-bold ${
                       summary.totalMoney > 0
-                        ? "text-green-600"
+                        ? "text-score-positive"
                         : summary.totalMoney < 0
-                        ? "text-red-600"
+                        ? "text-score-negative"
                         : "text-gray-500"
                     }`}
                   >

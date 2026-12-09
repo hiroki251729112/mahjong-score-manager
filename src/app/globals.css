@@ -109,3 +109,7 @@ button.bg-sky-500 { background-color: #267344; color: #ffffff; }
 button.bg-sky-500:hover { background-color: #328451; }
 .bg-purple-700 button.bg-white.text-purple-700 { background-color: #fafafa; color: #245b37; }
 .bg-purple-700 button.bg-white.text-purple-700:hover { background-color: #e5e7eb; }
+
+/* Signed numeric values only; keep green success and action styling. */
+.text-score-positive { color: #38bdf8; }
+.text-score-negative { color: #fb7185; }

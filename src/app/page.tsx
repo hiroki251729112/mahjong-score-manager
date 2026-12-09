@@ -346,9 +346,9 @@ export default function Home() {
                                 key={player.id}
                                 className={`py-3 font-bold ${
                                   totalScore > 0
-                                    ? "text-green-600"
+                                    ? "text-score-positive"
                                     : totalScore < 0
-                                    ? "text-red-600"
+                                    ? "text-score-negative"
                                     : "text-gray-500"
                                 } ${
                                   index !== match.players.length - 1

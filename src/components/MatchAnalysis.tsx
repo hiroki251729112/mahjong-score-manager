@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import AutoFitName from "@/components/AutoFitName";
 
 type Player = { id: number; name: string; color: string };
@@ -17,6 +17,26 @@ function chartColor(value: string, index: number): string {
   const luminance = (channels: number[]) => channels.map(v => { const c=v/255; return c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4); }).reduce((sum,v,i)=>sum+v*[0.2126,0.7152,0.0722][i],0);
   while ((luminance(rgb)+0.05)/(luminance([20,32,25])+0.05)<4.5) rgb=rgb.map(v=>Math.ceil(v+(255-v)*0.08));
   return "#"+rgb.map(v=>v.toString(16).padStart(2,"0")).join("");
+}
+function InlineScores({items}: {items: {id:number; name:string; color:string; score:string}[]}) {
+  const outer = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const box = outer.current, row = inner.current;
+    if (!box || !row) return;
+    const fit = () => {
+      row.style.fontSize = "12px";
+      const width = row.scrollWidth;
+      const size = width > 0 ? Math.min(12, 12 * box.clientWidth / width) : 12;
+      row.style.fontSize = `${size}px`;
+      if (row.scrollWidth > box.clientWidth) row.style.fontSize = `${size * box.clientWidth / row.scrollWidth}px`;
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [items]);
+  return <div ref={outer} className="mt-1 min-w-0 w-full"><div ref={inner} className="flex w-max min-w-full flex-nowrap justify-between whitespace-nowrap" style={{gap:"0.35em",fontSize:12}}>{items.map(p => <span key={p.id} style={{color:p.color}}>{p.name} <span className={p.score.startsWith("+") ? "text-score-positive" : p.score.startsWith("-") ? "text-score-negative" : "text-gray-500"}>{p.score}</span></span>)}</div></div>;
 }
 export default function MatchAnalysis({players, games, rate, tip, lastRank}: {players: Player[]; games: Game[]; rate: number; tip: number; lastRank: number}) {
   const [hidden, setHidden] = useState<number[]>([]);
@@ -54,9 +74,9 @@ export default function MatchAnalysis({players, games, rate, tip, lastRank}: {pl
         {visible.map(p=><g key={p.id}><polyline points={p.points.map((v,i)=>`${x(i)},${y(v)}`).join(" ")} fill="none" stroke={p.color} strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"/>{p.points.map((v,i)=><circle key={i} cx={x(i)} cy={y(v)} r={selected===i?3.8:2} fill={p.color}/>)}</g>)}
         {Array.from({length:ordered.length+1},(_,i)=><rect key={i} x={x(i)-143/ordered.length} y="0" width={286/ordered.length} height="180" fill="transparent" onClick={()=>setSelected(i)}/>)}
       </svg>
-      {selected!==null && selected<=ordered.length && <div className="rounded-lg bg-gray-100 p-2 text-xs"><b>{selected===0?"開始":`${ordered[selected-1].game_number}回目終了時`}</b><div className="mt-1 flex flex-wrap gap-3">{visible.map(p=><span key={p.id} style={{color:p.color}}>{p.name} {signed(p.points[selected],1)}</span>)}</div></div>}
+      {selected!==null && selected<=ordered.length && <div className="rounded-lg bg-gray-100 p-2 text-xs"><b>{selected===0?"開始":`${ordered[selected-1].game_number}回目終了時`}</b><InlineScores items={visible.map(p=>({id:p.id,name:p.name,color:p.color,score:signed(p.points[selected],1)}))}/></div>}
     </section>
-    <section className="rounded-2xl bg-white p-3 shadow-sm"><h2 className="mb-3 font-bold">メンバー別成績</h2><div className="overflow-x-auto"><table className="w-full table-fixed text-center text-xs" style={{minWidth:90+stats.length*58}}><thead className="bg-purple-100"><tr><th className="w-[90px] p-2 text-left">項目</th>{stats.map(p=><th key={p.id} className="p-1"><AutoFitName name={p.name}/></th>)}</tr></thead><tbody>{rows.map(r=>{const valid=r.values.filter((v):v is number=>v!==null);const best=r.lower?Math.min(...valid):Math.max(...valid);return <tr key={r.label} className="border-b border-gray-200"><th className="py-2 pr-1 text-left font-normal">{r.label}</th>{r.values.map((v,i)=><td key={stats[i].id} className={`break-words py-2 ${v!==null&&v===best&&r.label!=="半荘数"?"font-bold text-green-700":""}`}>{v===null?"—":(r.sign?signed(v,r.digits):v.toLocaleString("ja-JP",{minimumFractionDigits:r.digits??0,maximumFractionDigits:r.digits??0}))+(r.unit??"")}</td>)}</tr>})}</tbody></table></div><p className="mt-2 text-xs text-gray-500">緑色は各項目の最良値（同率含む）。収支は場代・追加支出を含みません。</p></section>
+    <section className="rounded-2xl bg-white p-3 shadow-sm"><h2 className="mb-3 font-bold">メンバー別成績</h2><div className="overflow-x-auto"><table className="w-full table-fixed text-center text-xs" style={{minWidth:90+stats.length*58}}><thead className="bg-purple-100"><tr><th className="w-[90px] p-2 text-left">項目</th>{stats.map(p=><th key={p.id} className="p-1"><AutoFitName name={p.name}/></th>)}</tr></thead><tbody>{rows.map(r=>{const valid=r.values.filter((v):v is number=>v!==null);const best=r.lower?Math.min(...valid):Math.max(...valid);return <tr key={r.label} className="border-b border-gray-200"><th className="py-2 pr-1 text-left font-normal">{r.label}</th>{r.values.map((v,i)=><td key={stats[i].id} className={`break-words py-2 ${v!==null&&v===best&&r.label!=="半荘数"?"font-bold":""} ${v!==null&&r.sign?(v>0?"text-score-positive":v<0?"text-score-negative":"text-gray-500"):v!==null&&v===best&&r.label!=="半荘数"?"text-green-700":""}`}>{v===null?"—":(r.sign?signed(v,r.digits):v.toLocaleString("ja-JP",{minimumFractionDigits:r.digits??0,maximumFractionDigits:r.digits??0}))+(r.unit??"")}</td>)}</tr>})}</tbody></table></div><p className="mt-2 text-xs text-gray-500">太字は各項目の最良値（同率含む）。収支は場代・追加支出を含みません。</p></section>
     <section className="rounded-2xl bg-white p-4 shadow-sm"><h2 className="mb-3 font-bold">順位分布</h2><div className="mb-3 flex flex-wrap gap-3 text-xs">{Array.from({length:lastRank},(_,i)=><span key={i} style={{color:chartColor(rankColors[i], i)}}>{i+1}着</span>)}</div>{stats.map(p=><div key={p.id} className="mb-3"><div className="mb-1 text-xs font-semibold">{p.name}（{p.n}半荘）</div><div className="flex h-7 overflow-hidden rounded bg-gray-100">{p.counts.map((n,i)=>n>0&&<div key={i} style={{width:`${n/p.n*100}%`,backgroundColor:rankColors[i]}} className="flex items-center justify-center text-xs font-bold text-white" title={`${i+1}着 ${n}回`}>{n}</div>)}</div></div>)}</section>
   </div>;
 }
