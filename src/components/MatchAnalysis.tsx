@@ -20,23 +20,27 @@ function chartColor(value: string, index: number): string {
 }
 function InlineScores({items}: {items: {id:number; name:string; color:string; score:string}[]}) {
   const outer = useRef<HTMLDivElement>(null);
-  const inner = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const box = outer.current, row = inner.current;
-    if (!box || !row) return;
+    const box = outer.current;
+    if (!box) return;
     const fit = () => {
-      row.style.fontSize = "12px";
-      const width = row.scrollWidth;
-      const size = width > 0 ? Math.min(12, 12 * box.clientWidth / width) : 12;
-      row.style.fontSize = `${size}px`;
-      if (row.scrollWidth > box.clientWidth) row.style.fontSize = `${size * box.clientWidth / row.scrollWidth}px`;
+      box.querySelectorAll<HTMLElement>("[data-fit]").forEach(el => {
+        const base = Number(el.dataset.fit);
+        el.style.fontSize = `${base}px`;
+        if (el.clientWidth > 0 && el.scrollWidth > el.clientWidth) {
+          el.style.fontSize = `${base * el.clientWidth / el.scrollWidth * 0.98}px`;
+        }
+      });
     };
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(box);
     return () => observer.disconnect();
   }, [items]);
-  return <div ref={outer} className="mt-1 min-w-0 w-full"><div ref={inner} className="flex w-max min-w-full flex-nowrap justify-between whitespace-nowrap" style={{gap:"0.35em",fontSize:12}}>{items.map(p => <span key={p.id} style={{color:p.color}}>{p.name} <span className={p.score.startsWith("+") ? "text-score-positive" : p.score.startsWith("-") ? "text-score-negative" : "text-gray-500"}>{p.score}</span></span>)}</div></div>;
+  return <div ref={outer} className="mt-2 grid w-full min-w-0 gap-1" style={{gridTemplateColumns:`repeat(${Math.max(1,items.length)}, minmax(0, 1fr))`}}>{items.map(p => <div key={p.id} className="min-w-0 text-center">
+    <div data-fit="12" className="block w-full whitespace-nowrap font-medium" style={{color:p.color,lineHeight:"18px"}}>{p.name}</div>
+    <div data-fit="18" className={`block w-full whitespace-nowrap font-bold tabular-nums ${p.score.startsWith("+") ? "text-score-positive" : p.score.startsWith("-") ? "text-score-negative" : "text-gray-500"}`} style={{lineHeight:"24px"}}>{p.score}</div>
+  </div>)}</div>;
 }
 export default function MatchAnalysis({players, games, rate, tip, lastRank}: {players: Player[]; games: Game[]; rate: number; tip: number; lastRank: number}) {
   const [hidden, setHidden] = useState<number[]>([]);
