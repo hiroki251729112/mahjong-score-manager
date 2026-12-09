@@ -1,5 +1,6 @@
 "use client";
 
+import MatchAnalysis from "@/components/MatchAnalysis";
 import AutoFitName from "@/components/AutoFitName";
 
 import Link from "next/link";
@@ -116,6 +117,7 @@ export default function MatchDetailPage() {
   const [matchFees, setMatchFees] = useState<MatchFee[]>([]);
   const [matchExpenses, setMatchExpenses] = useState<MatchExpense[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showAnalysis, setShowAnalysis] = useState(false);
 
   const [showExpenseForm, setShowExpenseForm] = useState(false);
   const [savingExpense, setSavingExpense] = useState(false);
@@ -593,6 +595,15 @@ export default function MatchDetailPage() {
     );
   }
 
+  if (showAnalysis) {
+    return <main className="min-h-screen bg-gray-100 p-4">
+      <button type="button" onClick={() => setShowAnalysis(false)} className="mb-4 text-sm text-purple-700">← 対戦画面へ戻る</button>
+      <h1 className="text-xl font-bold">成績詳細</h1>
+      <p className="mb-4 text-sm text-gray-500">{formatDate(match.match_date)} ・ {games.length}回</p>
+      <MatchAnalysis players={players} games={games} rate={rateValue} tip={tipValue} lastRank={match.player_count === 3 ? 3 : 4} />
+    </main>;
+  }
+
   return (
     <main className="min-h-screen bg-gray-100 p-4">
       <Link href="/" className="mb-4 inline-block text-sm text-purple-700">
@@ -610,9 +621,10 @@ export default function MatchDetailPage() {
       </div>
 
       <section className="mb-5 overflow-hidden rounded-2xl shadow-lg">
-        <div className="bg-purple-700 px-4 py-3 text-white">
-          <h2 className="text-lg font-bold">総合成績</h2>
-          <p className="text-sm opacity-90">{games.length}回分の合計</p>
+        <div className="flex items-center justify-between gap-2 bg-purple-700 px-4 py-3 text-white">
+          <div><h2 className="text-lg font-bold">総合成績</h2>
+          <p className="text-sm opacity-90">{games.length}回分の合計</p></div>
+          <button type="button" onClick={() => setShowAnalysis(true)} className="shrink-0 rounded-lg bg-white px-3 py-2 text-sm font-bold text-purple-700">成績詳細</button>
         </div>
 
         <div className="bg-white p-4">
