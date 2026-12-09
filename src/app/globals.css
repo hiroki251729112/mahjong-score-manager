@@ -103,3 +103,9 @@ main.min-h-screen, .min-h-screen.bg-gray-100, .min-h-screen.bg-white { backgroun
 .border-purple-500, .border-purple-600 { border-color: #508b65; }
 .hover\:border-purple-600:hover { border-color: #86c99d; }
 main.min-h-screen.bg-gray-100, main.min-h-screen.bg-white { background-color: #090909; }
+
+/* Match detail action colors: keep the black surfaces unchanged. */
+button.bg-sky-500 { background-color: #267344; color: #ffffff; }
+button.bg-sky-500:hover { background-color: #328451; }
+.bg-purple-700 button.bg-white.text-purple-700 { background-color: #fafafa; color: #245b37; }
+.bg-purple-700 button.bg-white.text-purple-700:hover { background-color: #e5e7eb; }
