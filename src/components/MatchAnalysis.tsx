@@ -66,13 +66,14 @@ export default function MatchAnalysis({players, games, rate, tip, lastRank}: {pl
   return <div className="space-y-4">
     <section className="rounded-2xl bg-white p-4 shadow-sm">
       <h2 className="font-bold">累積スコア推移</h2>
-      <p className="mb-3 text-xs text-gray-500">名前を押すと表示切替、グラフの点を押すとその時点の累積スコアを確認できます。</p>
+      <p className="mb-3 text-xs text-gray-500">名前を押すと表示切替、グラフをタップするとその時点の累積スコアを確認できます。</p>
       <div className="flex flex-wrap gap-2">{stats.map(p=><button key={p.id} type="button" aria-pressed={!hidden.includes(p.id)} onClick={()=>setHidden(old=>old.includes(p.id)?old.filter(id=>id!==p.id):[...old,p.id])} className={`rounded-full border px-2 py-1 text-xs font-semibold ${hidden.includes(p.id)?"opacity-40":""}`} style={{borderColor:p.color,color:p.color}}>{p.name}</button>)}</div>
       <svg viewBox="0 0 340 200" className="mt-3 w-full" role="img" aria-label="累積スコア折れ線グラフ">
         {Array.from({length:Math.round((hi-lo)/step)+1},(_,i)=>lo+i*step).map(v=><g key={v}><line x1="42" x2="328" y1={y(v)} y2={y(v)} stroke={v===0?"#9ca3af":"#333336"}/><text x="37" y={y(v)+3} textAnchor="end" fontSize="9" fill="#a1a1aa">{v}</text></g>)}
         {[0,...ordered.map((_,i)=>i+1)].filter(i=>i===0||i===ordered.length||i%Math.max(1,Math.ceil(ordered.length/7))===0).map(i=><text key={i} x={x(i)} y="188" textAnchor="middle" fontSize="9" fill="#a1a1aa">{i===0?"開始":ordered[i-1].game_number}</text>)}
-        {visible.map(p=><g key={p.id}><polyline points={p.points.map((v,i)=>`${x(i)},${y(v)}`).join(" ")} fill="none" stroke={p.color} strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"/>{p.points.map((v,i)=><circle key={i} cx={x(i)} cy={y(v)} r={selected===i?3.8:2} fill={p.color}/>)}</g>)}
-        {Array.from({length:ordered.length+1},(_,i)=><rect key={i} x={x(i)-143/ordered.length} y="0" width={286/ordered.length} height="180" fill="transparent" onClick={()=>setSelected(i)}/>)}
+        {selected!==null && selected<=ordered.length && <line x1={x(selected)} x2={x(selected)} y1={12} y2={172} stroke="#888888" strokeDasharray="3 4"/>}
+        {visible.map(p=><g key={p.id}><polyline points={p.points.map((v,i)=>`${x(i)},${y(v)}`).join(" ")} fill="none" stroke={p.color} strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"/>{selected!==null && selected<p.points.length && <circle cx={x(selected)} cy={y(p.points[selected])} r={3.8} fill={p.color}/>}</g>)}
+        {Array.from({length:ordered.length+1},(_,i)=><rect key={i} x={x(i)-143/ordered.length} y="0" width={286/ordered.length} height="180" fill="transparent" onClick={()=>setSelected(old=>old===i?null:i)}/>)}
       </svg>
       {selected!==null && selected<=ordered.length && <div className="rounded-lg bg-gray-100 p-2 text-xs"><b>{selected===0?"開始":`${ordered[selected-1].game_number}回目終了時`}</b><InlineScores items={visible.map(p=>({id:p.id,name:p.name,color:p.color,score:signed(p.points[selected],1)}))}/></div>}
     </section>

@@ -118,6 +118,16 @@ export default function MatchDetailPage() {
   const [matchExpenses, setMatchExpenses] = useState<MatchExpense[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAnalysis, setShowAnalysis] = useState(false);
+  const [gameOrder, setGameOrder] = useState<"asc" | "desc">("asc");
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("mahjong-game-order") === "desc") setGameOrder("desc");
+    } catch { /* storage unavailable */ }
+  }, []);
+  const changeGameOrder = (order: "asc" | "desc") => {
+    setGameOrder(order);
+    try { localStorage.setItem("mahjong-game-order", order); } catch { /* storage unavailable */ }
+  };
 
   const [showExpenseForm, setShowExpenseForm] = useState(false);
   const [savingExpense, setSavingExpense] = useState(false);
@@ -726,11 +736,21 @@ export default function MatchDetailPage() {
         </div>
       </section>
 
-      <Link href={`/matches/${matchId}/add-game`}>
-        <button className="mb-5 w-full rounded-xl bg-sky-500 py-3 font-bold text-white shadow-md">
+      <div className="mb-5 flex items-stretch gap-2">
+        <Link href={`/matches/${matchId}/add-game`} className="flex min-w-0 flex-1 items-center justify-center rounded-xl bg-[#267344] py-3 font-bold text-white shadow-md">
           ＋ 対局結果を追加
-        </button>
-      </Link>
+        </Link>
+        <div className="relative flex w-11 shrink-0 items-center justify-center rounded-xl border border-[#365c42] bg-[#151515] text-[#a7d9b6]">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d={gameOrder === "asc" ? "M5 4v16m-3-3 3 3 3-3" : "M5 20V4m-3 3 3-3 3 3"} />
+            <path d="M11 5h10M11 12h7M11 19h4" />
+          </svg>
+          <select aria-label="対局の並び替え" value={gameOrder} onChange={(e) => changeGameOrder(e.target.value === "desc" ? "desc" : "asc")} className="absolute inset-0 h-full w-full cursor-pointer opacity-0">
+            <option value="asc">昇順（古い順）</option>
+            <option value="desc">降順（新しい順）</option>
+          </select>
+        </div>
+      </div>
 
       {games.length === 0 ? (
         <div className="rounded-xl bg-white p-4 text-gray-500 shadow">
@@ -738,7 +758,7 @@ export default function MatchDetailPage() {
         </div>
       ) : (
         <div className="space-y-3">
-          {games.map((game) => (
+          {[...games].sort((a, b) => gameOrder === "asc" ? a.game_number - b.game_number : b.game_number - a.game_number).map((game) => (
             <section
               key={game.id}
               className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow"
