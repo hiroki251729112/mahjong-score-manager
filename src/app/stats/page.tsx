@@ -49,11 +49,11 @@ function LineGraph({ values, labels }: { values: number[]; labels: string[] }) {
   const labelIndices = Array.from(new Set([0, Math.floor((values.length - 1) / 2), values.length - 1]));
   return <div className="w-full overflow-hidden">
     <svg viewBox={`0 0 ${width} ${height}`} className="w-full" role="img" aria-label="累計スコア推移グラフ">
-      {ticks.map((v, i) => <g key={i}><line x1={left} x2={width - right} y1={y(v)} y2={y(v)} stroke="#e5e7eb"/><text x={left - 5} y={y(v) + 4} textAnchor="end" fontSize="10" fill="#6b7280">{Math.round(v)}</text></g>)}
-      <line x1={left} x2={width - right} y1={y(0)} y2={y(0)} stroke="#a78bfa" strokeDasharray="4 4" />
-      <path d={path} fill="none" stroke="#7e22ce" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
-      {values.length <= 35 && values.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r="2.7" fill="#7e22ce" />)}
-      {labelIndices.map(i => <text key={i} x={x(i)} y={height - 11} textAnchor={i === 0 ? "start" : i === values.length - 1 ? "end" : "middle"} fontSize="10" fill="#6b7280">{labels[i]}</text>)}
+      {ticks.map((v, i) => <g key={i}><line x1={left} x2={width - right} y1={y(v)} y2={y(v)} stroke="#304638"/><text x={left - 5} y={y(v) + 4} textAnchor="end" fontSize="10" fill="#a5b5ab">{Math.round(v)}</text></g>)}
+      <line x1={left} x2={width - right} y1={y(0)} y2={y(0)} stroke="#86c99d" strokeDasharray="4 4" />
+      <path d={path} fill="none" stroke="#86c99d" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+      {values.length <= 35 && values.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r="2.7" fill="#86c99d" />)}
+      {labelIndices.map(i => <text key={i} x={x(i)} y={height - 11} textAnchor={i === 0 ? "start" : i === values.length - 1 ? "end" : "middle"} fontSize="10" fill="#a5b5ab">{labels[i]}</text>)}
     </svg>
   </div>;
 }
@@ -117,10 +117,10 @@ function MovingAverageGraph({ scores, windowSize }: { scores: number[]; windowSi
   const y = (v: number) => top + (max-v)/(max-min)*(height-top-bottom);
   const path = valid.map((v,i)=>`${i===0?'M':'L'}${x(i).toFixed(2)},${y(v).toFixed(2)}`).join(' ');
   return <svg viewBox={`0 0 ${width} ${height}`} className="w-full" role="img" aria-label={`${windowSize}半荘移動平均グラフ`}>
-    {[min,0,max].map((v,i)=><g key={i}><line x1={left} x2={width-right} y1={y(v)} y2={y(v)} stroke={v===0?'#a78bfa':'#e5e7eb'} strokeDasharray={v===0?'4 4':undefined}/><text x={left-5} y={y(v)+4} textAnchor="end" fontSize="10" fill="#6b7280">{v.toFixed(0)}</text></g>)}
-    <path d={path} stroke="#7e22ce" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" fill="none"/>
-    <text x={left} y={height-8} fontSize="10" fill="#6b7280">{windowSize}半荘目</text>
-    <text x={width-right} y={height-8} textAnchor="end" fontSize="10" fill="#6b7280">{scores.length}半荘目</text>
+    {[min,0,max].map((v,i)=><g key={i}><line x1={left} x2={width-right} y1={y(v)} y2={y(v)} stroke={v===0?'#86c99d':'#304638'} strokeDasharray={v===0?'4 4':undefined}/><text x={left-5} y={y(v)+4} textAnchor="end" fontSize="10" fill="#a5b5ab">{v.toFixed(0)}</text></g>)}
+    <path d={path} stroke="#86c99d" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" fill="none"/>
+    <text x={left} y={height-8} fontSize="10" fill="#a5b5ab">{windowSize}半荘目</text>
+    <text x={width-right} y={height-8} textAnchor="end" fontSize="10" fill="#a5b5ab">{scores.length}半荘目</text>
   </svg>;
 }
 

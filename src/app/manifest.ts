@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "麻雀成績管理アプリ",
     start_url: "/",
     display: "standalone",
-    background_color: "#f3f4f6",
-    theme_color: "#7e22ce",
+    background_color: "#090e0b",
+    theme_color: "#090e0b",
     orientation: "portrait",
     icons: [
       {

@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f3f4f6;
-  --foreground: #111827;
+  --background: #090e0b;
+  --foreground: #f8fafc;
 }
 
 html {
@@ -39,3 +39,52 @@ a {
   color: inherit;
   text-decoration: none;
 }
+
+/* Forest dark theme: preserve existing utility class names and layouts. */
+:root { color-scheme: dark; }
+@theme {
+  --color-white: #ffffff;
+  --color-gray-100: #1e2e24;
+  --color-gray-200: #304638;
+  --color-gray-300: #40584a;
+  --color-gray-400: #52665a;
+  --color-gray-500: #a5b5ab;
+  --color-gray-600: #b5c4ba;
+  --color-gray-700: #c8d5cd;
+  --color-gray-800: #e0e9e3;
+  --color-gray-900: #f8fafc;
+  --color-purple-50: #18291f;
+  --color-purple-100: #20382a;
+  --color-purple-200: #304638;
+  --color-purple-300: #405d49;
+  --color-purple-500: #508b65;
+  --color-purple-600: #328451;
+  --color-purple-700: #267344;
+  --color-purple-800: #a7dfb8;
+  --color-purple-900: #c9efd4;
+  --color-green-100: #193b29;
+  --color-green-600: #4ade80;
+  --color-green-700: #4ade80;
+  --color-red-100: #3b2027;
+  --color-red-600: #fb7185;
+  --color-red-700: #fb7185;
+  --color-blue-50: #182b32;
+  --color-sky-100: #090e0b;
+  --color-blue-200: #142019;
+  --color-sky-600: #7dd3fc;
+  --color-amber-700: #fbbf24;
+}
+@layer utilities {
+  .bg-white { background-color: #142019; }
+  .text-purple-700 { color: #86c99d; }
+  .text-black { color: #f8fafc; }
+  .bg-red-600 { background-color: #b91c1c; }
+  .border-purple-700 { border-color: #42654d; }
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="color"]), select, textarea {
+  background-color: #1e2e24;
+  color: #f8fafc;
+  caret-color: #86c99d;
+}
+input::placeholder, textarea::placeholder { color: #a5b5ab; opacity: 1; }
+:focus-visible { outline: 2px solid #86c99d; outline-offset: 2px; }
