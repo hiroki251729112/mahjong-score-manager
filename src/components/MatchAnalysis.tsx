@@ -1,6 +1,27 @@
 "use client";
 import { useLayoutEffect, useRef, useState } from "react";
-import AutoFitName from "@/components/AutoFitName";
+function TableFitName({name}: {name: string}) {
+  const box = useRef<HTMLDivElement>(null);
+  const label = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current, text = label.current;
+    if (!el || !text) return;
+    let active = true;
+    const fit = () => {
+      if (!active || !el.clientWidth) return;
+      text.style.fontSize = "";
+      const base = parseFloat(getComputedStyle(text).fontSize);
+      const width = text.getBoundingClientRect().width;
+      if (width > el.clientWidth) text.style.fontSize = `${base * el.clientWidth / width * 0.97}px`;
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    document.fonts?.ready.then(fit);
+    return () => { active = false; observer.disconnect(); };
+  }, [name]);
+  return <div ref={box} className="w-full min-w-0 text-center" style={{whiteSpace:"nowrap", overflow:"visible"}}><span ref={label} style={{display:"inline-block", whiteSpace:"nowrap", maxWidth:"none"}}>{name}</span></div>;
+}
 
 type Player = { id: number; name: string; color: string };
 type Result = { member_id: number; rank: number; raw_score: number; final_score: number; chip: number };
@@ -81,7 +102,7 @@ export default function MatchAnalysis({players, games, rate, tip, lastRank}: {pl
       </svg>
       {selected!==null && selected<=ordered.length && <div className="rounded-lg bg-gray-100 p-2 text-xs"><b>{selected===0?"開始":`${ordered[selected-1].game_number}回目終了時`}</b><InlineScores items={visible.map(p=>({id:p.id,name:p.name,color:p.color,score:signed(p.points[selected],1)}))}/></div>}
     </section>
-    <section className="rounded-2xl bg-white p-3 shadow-sm"><h2 className="mb-3 font-bold">メンバー別成績</h2><div className="overflow-x-auto"><table className="w-full table-fixed text-center text-xs" style={{minWidth:90+stats.length*58}}><thead className="bg-purple-100"><tr><th className="w-[90px] p-2 text-left">項目</th>{stats.map(p=><th key={p.id} className="p-1"><AutoFitName name={p.name}/></th>)}</tr></thead><tbody>{rows.map(r=>{const valid=r.values.filter((v):v is number=>v!==null);const highest=Math.max(...valid);const lowest=Math.min(...valid);const best=r.lower?lowest:highest;const worst=r.lower?highest:lowest;return <tr key={r.label} className="border-b border-gray-200"><th className="py-2 pr-1 text-left font-normal">{r.label}</th>{r.values.map((v,i)=><td key={stats[i].id} className={`break-words py-2 ${!r.neutral&&v!==null&&highest!==lowest?(v===best?"font-bold text-score-positive":v===worst?"font-bold text-score-negative":""):""}`}>{v===null?"—":(r.sign?signed(v,r.digits):v.toLocaleString("ja-JP",{minimumFractionDigits:r.digits??0,maximumFractionDigits:r.digits??0}))+(r.unit??"")}</td>)}</tr>})}</tbody></table></div><p className="mt-2 text-xs text-gray-500">水色は各項目の最良値、赤は最悪値（同値含む）。半荘数と全員同値の場合は通常色。収支は場代・追加支出を含みません。</p></section>
+    <section className="rounded-2xl bg-white p-3 shadow-sm"><h2 className="mb-3 font-bold">メンバー別成績</h2><div className="overflow-x-auto"><table className="w-full table-fixed text-center text-xs" style={{minWidth:90+stats.length*58}}><thead className="bg-purple-100"><tr><th className="w-[90px] p-2 text-left">項目</th>{stats.map(p=><th key={p.id} className="p-1"><TableFitName name={p.name}/></th>)}</tr></thead><tbody>{rows.map(r=>{const valid=r.values.filter((v):v is number=>v!==null);const highest=Math.max(...valid);const lowest=Math.min(...valid);const best=r.lower?lowest:highest;const worst=r.lower?highest:lowest;return <tr key={r.label} className="border-b border-gray-200"><th className="py-2 pr-1 text-left font-normal">{r.label}</th>{r.values.map((v,i)=><td key={stats[i].id} className={`break-words py-2 ${!r.neutral&&v!==null&&highest!==lowest?(v===best?"font-bold text-score-positive":v===worst?"font-bold text-score-negative":""):""}`}>{v===null?"—":(r.sign?signed(v,r.digits):v.toLocaleString("ja-JP",{minimumFractionDigits:r.digits??0,maximumFractionDigits:r.digits??0}))+(r.unit??"")}</td>)}</tr>})}</tbody></table></div><p className="mt-2 text-xs text-gray-500">水色は各項目の最良値、赤は最悪値（同値含む）。半荘数と全員同値の場合は通常色。収支は場代・追加支出を含みません。</p></section>
     <section className="rounded-2xl bg-white p-4 shadow-sm"><h2 className="mb-3 font-bold">順位分布</h2><div className="mb-3 flex flex-wrap gap-3 text-xs">{Array.from({length:lastRank},(_,i)=><span key={i} style={{color:chartColor(rankColors[i], i)}}>{i+1}着</span>)}</div>{stats.map(p=><div key={p.id} className="mb-3"><div className="mb-1 text-xs font-semibold">{p.name}（{p.n}半荘）</div><div className="flex h-7 overflow-hidden rounded bg-gray-100">{p.counts.map((n,i)=>n>0&&<div key={i} style={{width:`${n/p.n*100}%`,backgroundColor:rankColors[i]}} className="flex items-center justify-center text-xs font-bold text-white" title={`${i+1}着 ${n}回`}>{n}</div>)}</div></div>)}</section>
   </div>;
 }
