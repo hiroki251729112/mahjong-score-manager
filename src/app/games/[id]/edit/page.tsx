@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import type { LiveResultPayload } from "@/lib/live-results";
 
 type Game = {
   id: number;
@@ -67,6 +68,7 @@ export default function EditGamePage() {
   const [game, setGame] = useState<Game | null>(null);
   const [match, setMatch] = useState<Match | null>(null);
   const [players, setPlayers] = useState<Member[]>([]);
+  const [liveRecord, setLiveRecord] = useState<LiveResultPayload | null>(null);
   const [scores, setScores] = useState<Record<number, string>>({});
   const [chips, setChips] = useState<Record<number, number>>({});
   const [showChipInput, setShowChipInput] = useState(false);
@@ -157,6 +159,14 @@ export default function EditGamePage() {
         return;
       }
 
+      const { data: liveRow } = await supabase
+        .from("game_live_records")
+        .select("payload")
+        .eq("game_id", gameId)
+        .maybeSingle();
+      const live = liveRow?.payload as LiveResultPayload | undefined;
+      const savedLive = live?.version === 1 && Array.isArray(live.results) && live.finalPoints && live.settings ? live : null;
+      setLiveRecord(savedLive);
       const nextScores: Record<number, string> = {};
       const nextChips: Record<number, number> = {};
 
@@ -165,7 +175,13 @@ export default function EditGamePage() {
           (item: GameResult) => item.member_id === player.id
         );
 
-        nextScores[player.id] = result ? String(result.raw_score / 100) : "";
+        // For a live result, restore actual negative table points when they
+        // were clipped to zero by the existing bankruptcy scoring rule.
+        const original = savedLive?.results.find((r) => r.memberId === player.id);
+        const raw = result && original && Number(result.raw_score) === original.rawScore
+          ? savedLive?.finalPoints[player.id] ?? result.raw_score
+          : result?.raw_score;
+        nextScores[player.id] = raw !== undefined ? String(raw / 100) : "";
         nextChips[player.id] = result?.chip ?? 0;
       });
 
@@ -262,7 +278,9 @@ export default function EditGamePage() {
     return total + Number(input);
   }, 0);
 
-  const expectedTotal = players.length === 3 ? 700 : 1000;
+  const expectedTotal = liveRecord
+    ? liveRecord.settings.start_point * players.length / 100
+    : players.length === 3 ? 700 : 1000;
   const isTotalCorrect = totalInputScore === expectedTotal;
   const chipEnabled = match?.tip !== "なし";
 
@@ -362,6 +380,7 @@ export default function EditGamePage() {
 
     const results = calculateResults();
     if (!results || !game) return;
+    if (liveRecord && !window.confirm("最終成績を更新しますか？ 局ごとの履歴は保存時の内容のまま残ります。")) return;
 
     setSaving(true);
 
@@ -422,6 +441,11 @@ export default function EditGamePage() {
       <h1 className="mb-2 text-2xl font-bold">対局編集</h1>
 
       <p className="mb-6 text-sm text-gray-500">{game.game_number}回目</p>
+      {liveRecord && (
+        <p className="mb-4 rounded-lg border border-[#43544a] p-3 text-xs text-gray-500">
+          この対局は局ごとの記録があります。最終成績の編集は局履歴には反映されず、詳細画面には保存時の記録が残ります。
+        </p>
+      )}
 
       <div className="space-y-5">
         <section className="rounded-xl bg-white p-4 shadow">

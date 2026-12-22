@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { matchRules, defaultRules } from "@/lib/live-mahjong";
+import type { LiveRules } from "@/lib/live-mahjong";
+import { LiveMatchRuleControls } from "@/components/LiveMatchRuleControls";
 
 type Member = {
   id: number;
@@ -154,6 +157,7 @@ export default function CreateMatchPage() {
   const [rate, setRate] = useState("テンゴ");
   const [customRate, setCustomRate] = useState("");
 
+  const [liveRules, setLiveRules] = useState<LiveRules>(defaultRules(4));
   const [bankruptcy, setBankruptcy] = useState("あり");
   const [fee, setFee] = useState("なし");
 
@@ -276,6 +280,14 @@ export default function CreateMatchPage() {
 
   const changeMatchType = (type: string) => {
     setMatchType(type);
+    setLiveRules((previous) => ({
+      ...defaultRules(type === "3人麻雀" ? 3 : 4),
+      kiriage: previous.kiriage,
+      countedYakuman: previous.countedYakuman,
+      tobi: previous.tobi,
+      endTarget: previous.endTarget,
+      endTargetMode: previous.endTargetMode,
+    }));
 
     if (type === "3人麻雀") {
       setSelectedMemberIds((prev) => prev.slice(0, 3));
@@ -410,8 +422,8 @@ export default function CreateMatchPage() {
       return;
     }
 
-    if (returnPointValue === "" || !/^\d+$/.test(returnPointValue)) {
-      alert("返し点を整数で入力してください");
+    if (returnPointValue === "" || !/^\d+$/.test(returnPointValue) || Number(returnPointValue) <= 0 || Number(returnPointValue) > 1000000) {
+      alert("返し点は1〜1,000,000点の整数で入力してください");
       return;
     }
 
@@ -479,6 +491,7 @@ export default function CreateMatchPage() {
         player_count: playerCount,
         start_point: startPointValue,
         return_point: returnPointValue,
+        live_rules: matchRules(playerCount, Number(returnPointValue), liveRules),
         uma: umaValue,
         split_uma: splitUma,
         rate: rateValue,
@@ -821,6 +834,13 @@ export default function CreateMatchPage() {
               : "※箱下の場合は0点持ちで終了した場合の処理を行います"}
           </p>
         </section>
+
+        <LiveMatchRuleControls
+          rules={liveRules}
+          setRules={setLiveRules}
+          count={playerCount}
+          returnPoint={Number(returnPoint === "その他" ? customReturnPoint : returnPoint)}
+        />
 
         <Section title="場代" value={fee}>
           {["なし", "あり"].map((item) => (

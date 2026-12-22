@@ -114,6 +114,7 @@ export default function MatchDetailPage() {
   const [match, setMatch] = useState<Match | null>(null);
   const [players, setPlayers] = useState<Member[]>([]);
   const [games, setGames] = useState<GameWithResults[]>([]);
+  const [liveGameIds, setLiveGameIds] = useState<number[]>([]);
   const [matchFees, setMatchFees] = useState<MatchFee[]>([]);
   const [matchExpenses, setMatchExpenses] = useState<MatchExpense[]>([]);
   const [loading, setLoading] = useState(true);
@@ -262,9 +263,17 @@ export default function MatchDetailPage() {
       results: resultData.filter((result) => result.game_id === game.id),
     }));
 
+    // Optional history metadata only: manual games and deployments without the
+    // new migration retain their existing UI and loading behavior.
+    let recordedIds: number[] = [];
+    if (gameIds.length) {
+      const { data: recorded } = await supabase.from("game_live_records").select("game_id").in("game_id", gameIds);
+      recordedIds = (recorded ?? []).map((row) => Number(row.game_id));
+    }
     setMatch(matchData as Match);
     setPlayers(sortedPlayers);
     setGames(gamesWithResults);
+    setLiveGameIds(recordedIds);
     setMatchFees((feeData ?? []) as MatchFee[]);
     setMatchExpenses((expenseData ?? []) as MatchExpense[]);
     setLoading(false);
@@ -737,7 +746,7 @@ export default function MatchDetailPage() {
       </section>
 
       <div className="mb-5 flex items-stretch gap-2">
-        <Link href={`/matches/${matchId}/add-game`} className="flex min-w-0 flex-1 items-center justify-center rounded-xl bg-[#267344] py-3 font-bold text-white shadow-md">
+        <Link href={`/matches/${matchId}/record`} className="flex min-w-0 flex-1 items-center justify-center rounded-xl bg-[#267344] py-3 font-bold text-white shadow-md">
           ＋ 対局結果を追加
         </Link>
         <div className="relative flex w-11 shrink-0 items-center justify-center rounded-xl border border-[#365c42] bg-[#151515] text-[#a7d9b6]">
@@ -767,6 +776,11 @@ export default function MatchDetailPage() {
                 <h2 className="font-bold">{game.game_number}回目</h2>
 
                 <div className="flex gap-2">
+                  {liveGameIds.includes(game.id) && (
+                    <Link href={`/games/${game.id}/detail`} className="rounded border border-[#52715b] bg-[#242b26] px-3 py-1 text-xs font-bold text-[#d9f1df]">
+                      詳細
+                    </Link>
+                  )}
                   <Link href={`/games/${game.id}/edit?matchId=${matchId}`}>
                     <button className="rounded bg-purple-700 px-3 py-1 text-xs font-bold text-white">
                       編集

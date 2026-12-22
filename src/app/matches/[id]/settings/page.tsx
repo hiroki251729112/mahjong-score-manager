@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { matchRules, defaultRules } from "@/lib/live-mahjong";
+import type { LiveRules } from "@/lib/live-mahjong";
+import { LiveMatchRuleControls } from "@/components/LiveMatchRuleControls";
 
 type Match = {
   id: number;
@@ -17,6 +20,7 @@ type Match = {
   bankruptcy: string;
   fee: string;
   tip: string;
+  live_rules?: LiveRules | null;
 };
 
 type Member = {
@@ -125,6 +129,7 @@ export default function MatchSettingsPage() {
   const [rate, setRate] = useState("テンゴ");
   const [customRate, setCustomRate] = useState("");
 
+  const [liveRules, setLiveRules] = useState<LiveRules>(defaultRules(4));
   const [bankruptcy, setBankruptcy] = useState("あり");
   const [fee, setFee] = useState("なし");
 
@@ -225,6 +230,9 @@ export default function MatchSettingsPage() {
 
       setMatchDate(match.match_date ?? "");
       setPlayerCount(match.player_count ?? sortedPlayers.length);
+      const loadedTarget = Number(loadedReturnPoint);
+      setLiveRules(matchRules(match.player_count ?? sortedPlayers.length,
+        Number.isSafeInteger(loadedTarget) && loadedTarget > 0 && loadedTarget <= 1000000 ? loadedTarget : 30000, match.live_rules));
 
       if (!["25000", "30000", "35000", "40000"].includes(loadedStartPoint)) {
         setStartPoint("その他");
@@ -378,8 +386,8 @@ export default function MatchSettingsPage() {
       return;
     }
 
-    if (returnPointValue === "" || !/^\d+$/.test(returnPointValue)) {
-      alert("返し点を整数で入力してください");
+    if (returnPointValue === "" || !/^\d+$/.test(returnPointValue) || Number(returnPointValue) <= 0 || Number(returnPointValue) > 1000000) {
+      alert("返し点は1〜1,000,000点の整数で入力してください");
       return;
     }
 
@@ -433,6 +441,7 @@ export default function MatchSettingsPage() {
         match_date: matchDate,
         start_point: startPointValue,
         return_point: returnPointValue,
+        live_rules: matchRules(playerCount, Number(returnPointValue), liveRules),
         uma: umaValue,
         split_uma: splitUma,
         rate: rateValue,
@@ -732,6 +741,13 @@ export default function MatchSettingsPage() {
             ))}
           </div>
         </section>
+
+        <LiveMatchRuleControls
+          rules={liveRules}
+          setRules={setLiveRules}
+          count={playerCount}
+          returnPoint={Number(returnPoint === "その他" ? customReturnPoint : returnPoint)}
+        />
 
         <Section title="場代" value={fee}>
           {["なし", "あり"].map((item) => (

@@ -6,6 +6,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { calculateGameScores } from "@/lib/game-score";
+import type { Result } from "@/lib/game-score";
 
 type Match = {
   id: number;
@@ -28,15 +30,6 @@ type MatchPlayer = {
   seat_order: number;
 };
 
-type Result = {
-  memberId: number;
-  rawScore: number;
-  rank: number;
-  basePoint: number;
-  umaPoint: number;
-  finalScore: number;
-  chip: number;
-};
 
 export default function AddGamePage() {
   const params = useParams();
@@ -96,71 +89,6 @@ export default function AddGamePage() {
     fetchData();
   }, [matchId]);
 
-  const getUmaValues = (uma: string, playerCount: number) => {
-    if (playerCount === 3) {
-      if (uma === "なし") return [0, 0, 0];
-
-      const firstUma = Number(uma);
-      if (Number.isNaN(firstUma)) return [0, 0, 0];
-
-      return [firstUma, 0, -firstUma];
-    }
-
-    if (uma === "なし") return [0, 0, 0, 0];
-    if (uma === "5-10") return [10, 5, -5, -10];
-    if (uma === "10-20") return [20, 10, -10, -20];
-    if (uma === "10-30") return [30, 10, -10, -30];
-
-    if (uma.includes("-")) {
-      const [first, second] = uma.split("-");
-      const firstUma = Number(first);
-      const secondUma = Number(second);
-
-      if (!Number.isNaN(firstUma) && !Number.isNaN(secondUma)) {
-        return [secondUma, firstUma, -firstUma, -secondUma];
-      }
-    }
-
-    return [0, 0, 0, 0];
-  };
-
-  const roundScoreByMyRule = (score: number, returnPoint: number) => {
-    if (score > returnPoint) {
-      return Math.floor(score / 1000) * 1000;
-    }
-
-    return Math.ceil(score / 1000) * 1000;
-  };
-
-  const getRank = (
-    score: number,
-    allResults: { memberId: number; rawScore: number }[]
-  ) => {
-    return allResults.filter((result) => result.rawScore > score).length + 1;
-  };
-
-  const getUmaPoint = (
-    rawScore: number,
-    sortedResults: { memberId: number; rawScore: number }[],
-    umaValues: number[],
-    splitUma: string
-  ) => {
-    const sameScoreIndexes = sortedResults
-      .map((result, index) => ({ result, index }))
-      .filter((item) => item.result.rawScore === rawScore)
-      .map((item) => item.index);
-
-    if (splitUma !== "あり") {
-      return umaValues[sameScoreIndexes[0]] ?? 0;
-    }
-
-    const umaTotal = sameScoreIndexes.reduce((sum, index) => {
-      return sum + (umaValues[index] ?? 0);
-    }, 0);
-
-    return umaTotal / sameScoreIndexes.length;
-  };
-
   const totalInputScore = players.reduce((total, player) => {
     const input = scores[player.id];
 
@@ -177,9 +105,6 @@ export default function AddGamePage() {
   const calculateResults = (): Result[] | null => {
     if (!match) return null;
 
-    const returnPoint = Number(match.return_point);
-    const playerCount = players.length;
-
     const rawResults = players.map((player) => {
       const input = scores[player.id];
 
@@ -187,11 +112,7 @@ export default function AddGamePage() {
         return null;
       }
 
-      let rawScore = Number(input) * 100;
-
-      if (match.bankruptcy === "なし" && rawScore < 0) {
-        rawScore = 0;
-      }
+      const rawScore = Number(input) * 100;
 
       return {
         memberId: player.id,
@@ -211,51 +132,7 @@ export default function AddGamePage() {
       return null;
     }
 
-    const results = rawResults as { memberId: number; rawScore: number }[];
-    const sorted = [...results].sort((a, b) => b.rawScore - a.rawScore);
-    const umaValues = getUmaValues(match.uma, playerCount);
-
-    const calculated: Result[] = sorted.map((result) => {
-      const rank = getRank(result.rawScore, sorted);
-      const roundedScore = roundScoreByMyRule(result.rawScore, returnPoint);
-      const basePoint = (roundedScore - returnPoint) / 1000;
-      const umaPoint = getUmaPoint(
-        result.rawScore,
-        sorted,
-        umaValues,
-        match.split_uma
-      );
-      const chip = chips[result.memberId] ?? 0;
-
-      return {
-        memberId: result.memberId,
-        rawScore: result.rawScore,
-        rank,
-        basePoint,
-        umaPoint,
-        finalScore: basePoint + umaPoint,
-        chip,
-      };
-    });
-
-    const total = calculated.reduce(
-      (sum, result) => sum + result.finalScore,
-      0
-    );
-
-    const topResults = calculated.filter((result) => result.rank === 1);
-
-    if (topResults.length > 0 && total !== 0) {
-      const adjustment = -total / topResults.length;
-
-      calculated.forEach((result) => {
-        if (result.rank === 1) {
-          result.finalScore += adjustment;
-        }
-      });
-    }
-
-    return calculated;
+    return calculateGameScores(match, rawResults as { memberId: number; rawScore: number }[], chips);
   };
 
   const changeChip = (memberId: number, amount: number) => {
@@ -278,7 +155,7 @@ export default function AddGamePage() {
       .select("*")
       .eq("match_id", matchId);
 
-    const gameNumber = (existingGames?.length ?? 0) + 1;
+    const gameNumber = Math.max(0, ...(existingGames ?? []).map((game) => Number(game.game_number) || 0)) + 1;
 
     const { data: gameData, error: gameError } = await supabase
       .from("games")

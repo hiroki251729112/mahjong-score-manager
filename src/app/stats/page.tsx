@@ -4,15 +4,28 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import MemberStyleAnalysis from "@/components/MemberStyleAnalysis";
 
 type Member = { id: number; name: string };
-type Match = { id: number; match_date: string; rate: string | null; tip: string | null };
+type Match = { id: number; match_date: string; rate: string | null; tip: string | null; player_count: number };
 type Game = { id: number; match_id: number; game_number: number };
 type Result = { game_id: number; member_id: number; rank: number; final_score: number; raw_score: number | null; chip: number | null };
-type Entry = { memberId: number; matchId: number; gameId: number; date: string; gameNumber: number; rank: number; score: number; rawScore: number | null; scoreMoney: number; chipMoney: number };
-type Tab = "ranking" | "member" | "trend";
+type Entry = { memberId: number; matchId: number; gameId: number; playerCount: number; date: string; gameNumber: number; rank: number; score: number; rawScore: number | null; scoreMoney: number; chipMoney: number };
+type Tab = "ranking" | "member" | "style" | "trend";
 type Period = "all" | "year" | "30days";
 type TrendMode = "score" | "money";
+
+async function fetchPages<T>(query: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
+  const rows: T[] = [];
+  const size = 200;
+  for (let offset = 0; ; offset += size) {
+    const { data, error } = await query(offset, offset + size - 1);
+    if (error) throw error;
+    const page = data ?? [];
+    rows.push(...page);
+    if (page.length < size) return rows;
+  }
+}
 
 const signed = (n: number, digits = 0) => `${n > 0 ? "+" : ""}${n.toFixed(digits)}`;
 const scoreColor = (n: number) => n > 0 ? "text-score-positive" : n < 0 ? "text-score-negative" : "text-gray-500";
@@ -142,34 +155,42 @@ export default function StatsPage() {
       const { data: auth, error: authError } = await supabase.auth.getUser();
       if (authError || !auth.user) { router.replace("/login"); return; }
       const userId = auth.user.id;
-      const [membersRes, matchesRes] = await Promise.all([
-        supabase.from("members").select("id,name").eq("user_id", userId).order("id"),
-        supabase.from("matches").select("id,match_date,rate,tip").eq("user_id", userId).order("match_date", { ascending: true }).order("id", { ascending: true }),
-      ]);
-      if (membersRes.error || matchesRes.error) { if (active) { setError("メンバーまたは対戦データを取得できませんでした"); setLoading(false); } return; }
-      const memberRows = (membersRes.data ?? []) as Member[];
-      const matches = (matchesRes.data ?? []) as Match[];
-      if (!active) return;
-      setMembers(memberRows);
-      setSelectedId(prev => prev ?? memberRows[0]?.id ?? null);
-      if (!matches.length) { setLoading(false); return; }
-      const gamesRes = await supabase.from("games").select("id,match_id,game_number").in("match_id", matches.map(m => m.id)).order("game_number", { ascending: true });
-      if (gamesRes.error) { if (active) { setError("半荘データを取得できませんでした"); setLoading(false); } return; }
-      const games = (gamesRes.data ?? []) as Game[];
-      if (!games.length) { if (active) setLoading(false); return; }
-      const resultsRes = await supabase.from("game_results").select("game_id,member_id,rank,final_score,raw_score,chip").in("game_id", games.map(g => g.id));
-      if (resultsRes.error) { if (active) { setError("スコアを取得できませんでした"); setLoading(false); } return; }
-      const gameById = new Map(games.map(g => [g.id, g]));
-      const matchById = new Map(matches.map(m => [m.id, m]));
-      const validIds = new Set(memberRows.map(m => m.id));
-      const rows: Entry[] = ((resultsRes.data ?? []) as Result[]).flatMap(r => {
-        const g = gameById.get(r.game_id);
-        const m = g && matchById.get(g.match_id);
-        if (!g || !m || !validIds.has(r.member_id)) return [];
-        return [{ memberId: r.member_id, matchId: g.match_id, gameId: g.id, date: m.match_date, gameNumber: g.game_number, rank: r.rank, score: Number(r.final_score) || 0, rawScore: r.raw_score == null ? null : Number(r.raw_score), scoreMoney: (Number(r.final_score) || 0) * rateToYen(m.rate), chipMoney: (Number(r.chip) || 0) * tipToYen(m.tip) }];
-      });
-      rows.sort((a, b) => a.date.localeCompare(b.date) || a.matchId - b.matchId || a.gameNumber - b.gameNumber || a.gameId - b.gameId);
-      if (active) { setEntries(rows); setLoading(false); }
+      try {
+        const [memberRows, matches] = await Promise.all([
+          fetchPages<Member>((from,to)=>supabase.from("members").select("id,name").eq("user_id",userId).order("id").range(from,to)),
+          fetchPages<Match>((from,to)=>supabase.from("matches").select("id,match_date,rate,tip,player_count").eq("user_id",userId).order("id").range(from,to)),
+        ]);
+        if (!active) return;
+        setMembers(memberRows);
+        setSelectedId(prev => prev ?? memberRows[0]?.id ?? null);
+        if (!matches.length) { setLoading(false); return; }
+        const games: Game[] = [];
+        for (let i=0;i<matches.length;i+=100) {
+          if (!active) return;
+          const ids=matches.slice(i,i+100).map(m=>m.id);
+          games.push(...await fetchPages<Game>((from,to)=>supabase.from("games").select("id,match_id,game_number").in("match_id",ids).order("id").range(from,to)));
+        }
+        if (!games.length) { if (active) setLoading(false); return; }
+        const results: Result[] = [];
+        for (let i=0;i<games.length;i+=100) {
+          if (!active) return;
+          const ids=games.slice(i,i+100).map(g=>g.id);
+          results.push(...await fetchPages<Result>((from,to)=>supabase.from("game_results").select("game_id,member_id,rank,final_score,raw_score,chip").in("game_id",ids).order("game_id").order("member_id").range(from,to)));
+        }
+        const gameById = new Map(games.map(g => [g.id, g]));
+        const matchById = new Map(matches.map(m => [m.id, m]));
+        const validIds = new Set(memberRows.map(m => m.id));
+        const rows: Entry[] = results.flatMap(r => {
+          const g = gameById.get(r.game_id);
+          const m = g && matchById.get(g.match_id);
+          if (!g || !m || !validIds.has(r.member_id)) return [];
+          return [{ memberId: r.member_id, matchId: g.match_id, gameId: g.id, playerCount: Number(m.player_count), date: m.match_date, gameNumber: g.game_number, rank: Number(r.rank), score: Number(r.final_score) || 0, rawScore: r.raw_score == null ? null : Number(r.raw_score), scoreMoney: (Number(r.final_score) || 0) * rateToYen(m.rate), chipMoney: (Number(r.chip) || 0) * tipToYen(m.tip) }];
+        });
+        rows.sort((a, b) => a.date.localeCompare(b.date) || a.matchId - b.matchId || a.gameNumber - b.gameNumber || a.gameId - b.gameId);
+        if (active) { setEntries(rows); setLoading(false); }
+      } catch {
+        if (active) { setError("対戦または成績データを取得できませんでした"); setLoading(false); }
+      }
     };
     load();
     return () => { active = false; };
@@ -218,12 +239,12 @@ export default function StatsPage() {
       return { ...m, count: together.length, avgRank: together.length ? together.reduce((a,e)=>a+e.rank,0)/together.length : 0, avgScore: together.length ? together.reduce((a,e)=>a+e.score,0)/together.length : 0 };
     }).filter(m=>m.count>0).sort((a,b)=>b.count-a.count || a.name.localeCompare(b.name,'ja'));
   }, [filtered, members, selectedGames, selectedId]);
-  const tabs: { id: Tab; label: string }[] = [{ id: "ranking", label: "ランキング" }, { id: "member", label: "メンバー別" }, { id: "trend", label: "スコア推移" }];
+  const tabs: { id: Tab; label: string }[] = [{ id: "ranking", label: "ランキング" }, { id: "member", label: "メンバー別" }, { id: "style", label: "打ち筋分析" }, { id: "trend", label: "スコア推移" }];
   return <main className="min-h-screen bg-gray-100 px-4 py-5 text-gray-900">
     <div className="mx-auto max-w-2xl">
       <div className="mb-5 flex items-center gap-3"><Link href="/" className="rounded-lg bg-white px-3 py-2 text-xl shadow-sm" aria-label="ホームに戻る">‹</Link><h1 className="text-2xl font-bold">成績詳細</h1></div>
-      <div className="mb-4 grid grid-cols-3 gap-1 rounded-xl bg-purple-100 p-1">
-        {tabs.map(t => <button key={t.id} onClick={() => setTab(t.id)} className={`rounded-lg px-1 py-3 text-sm font-bold transition ${tab === t.id ? "bg-purple-700 text-white shadow" : "text-purple-800"}`}>{t.label}</button>)}
+      <div className="mb-4 grid grid-cols-4 gap-1 rounded-xl bg-purple-100 p-1">
+        {tabs.map(t => <button key={t.id} onClick={() => setTab(t.id)} className={`rounded-lg px-0.5 py-3 text-xs font-bold whitespace-nowrap transition sm:text-sm ${tab === t.id ? "bg-purple-700 text-white shadow" : "text-purple-800"}`}>{t.label}</button>)}
       </div>
       <div className="mb-4 flex items-center justify-between gap-2"><span className="text-sm font-semibold text-gray-600">集計期間</span><select aria-label="集計期間" value={period} onChange={e=>setPeriod(e.target.value as Period)} className="rounded-lg border border-purple-200 bg-white px-3 py-2 text-sm"><option value="all">全期間</option><option value="year">今年</option><option value="30days">直近30日</option></select></div>
       {loading ? <p className="py-16 text-center text-gray-500">読み込み中...</p> : error ? <div className="rounded-xl bg-white p-5 text-red-600">{error}</div> : <>
@@ -233,8 +254,17 @@ export default function StatsPage() {
             <span className="w-10 shrink-0 text-center text-lg font-bold text-purple-700">{i+1}位</span><div className="min-w-0 flex-1"><p className="break-words font-bold">{m.name}</p><p className="text-xs text-gray-500">{m.games}半荘 · 平均順位 {m.games ? m.averageRank.toFixed(2) : "—"}位</p></div><span className={`shrink-0 text-xl font-bold ${scoreColor(m.total)}`}>{signed(m.total)}</span>
           </button>)}
         </section>}
-        {(tab === "member" || tab === "trend") && <div className="mb-4 rounded-xl bg-white p-4 shadow-sm"><label htmlFor="member-select" className="mb-2 block text-sm font-bold text-gray-600">メンバーを選択</label><select id="member-select" className="w-full rounded-lg border border-purple-200 bg-white p-3" value={selectedId ?? ""} onChange={e=>setSelectedId(Number(e.target.value))}>{members.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></div>}
+        {(tab === "member" || tab === "style" || tab === "trend") && <div className="mb-4 rounded-xl bg-white p-4 shadow-sm"><label htmlFor="member-select" className="mb-2 block text-sm font-bold text-gray-600">メンバーを選択</label><select id="member-select" className="w-full rounded-lg border border-purple-200 bg-white p-3" value={selectedId ?? ""} onChange={e=>setSelectedId(Number(e.target.value))}>{members.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></div>}
+        {tab === "style" && current && <MemberStyleAnalysis
+          key={`${current.id}:${period}`}
+          games={selectedGames}
+          memberId={current.id}
+          memberName={current.name}
+        />}
         {tab === "member" && current && <section className="space-y-4">
+          <button type="button" className="flex w-full items-center justify-between rounded-xl border border-[#446850] bg-[#17251c] p-3 text-left text-sm font-bold text-[#c9efd4]" onClick={() => setTab("style")}>
+            打ち筋分析を見る <span aria-hidden="true">›</span>
+          </button>
           <div className="grid grid-cols-2 gap-3">{[
             { label: "通算スコア", value: signed(current.total), color: scoreColor(current.total) },
             { label: "スコア・チップ収支", value: yen(current.totalScoreMoney), color: scoreColor(current.totalScoreMoney) },
