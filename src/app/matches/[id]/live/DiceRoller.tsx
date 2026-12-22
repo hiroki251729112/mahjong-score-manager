@@ -8,6 +8,7 @@ import styles from "./dice.module.css";
 import liveStyles from "./live.module.css";
 
 const ROLL_MS = 1800;
+const ZOOM_HOLD_MS = 2000;
 const GUIDE_MS = 30_000;
 const SOUND_KEY = "mahjong-dice-sound";
 const GUIDE_KEY = "mahjong-dice-wall-guide";
@@ -122,12 +123,14 @@ export function useDiceRoller(contextKey = "setup") {
   const [guide, setGuide] = useState(true);
   const [roll, setRoll] = useState<{ contextKey: string; id: number; values: DicePair; motion: [Motion, Motion] } | null>(null);
   const [rolling, setRolling] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
   const [guideDeadline, setGuideDeadline] = useState(0);
   const [error, setError] = useState("");
   const sequence = useRef(0);
   const lock = useRef(false);
   const timer = useRef<number | undefined>(undefined);
   const guideTimer = useRef<number | undefined>(undefined);
+  const zoomTimer = useRef<number | undefined>(undefined);
   const audio = useRef<AudioContext | null>(null);
 
   const stopSound = () => {
@@ -141,6 +144,7 @@ export function useDiceRoller(contextKey = "setup") {
     return () => {
       window.clearTimeout(timer.current);
       window.clearTimeout(guideTimer.current);
+      window.clearTimeout(zoomTimer.current);
       const ctx=audio.current;
       audio.current=null;
       if (ctx && ctx.state !== "closed") void ctx.close().catch(()=>{});
@@ -152,6 +156,8 @@ export function useDiceRoller(contextKey = "setup") {
   useEffect(() => {
     window.clearTimeout(timer.current);
     window.clearTimeout(guideTimer.current);
+    window.clearTimeout(zoomTimer.current);
+    setZoomed(false);
     setGuideDeadline(0);
     lock.current = false;
     setRolling(false);
@@ -184,6 +190,8 @@ export function useDiceRoller(contextKey = "setup") {
     lock.current=true;
     const reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const duration=reduced ? 300 : ROLL_MS;
+    window.clearTimeout(zoomTimer.current);
+    setZoomed(!reduced);
     setRoll({contextKey,id:++sequence.current,values,motion:[visualMotion(0),visualMotion(1)]});
     setRolling(true);
     stopSound();
@@ -191,6 +199,8 @@ export function useDiceRoller(contextKey = "setup") {
     timer.current=window.setTimeout(()=>{
       lock.current=false;
       setRolling(false);
+      // Keep the stopped dice enlarged briefly so the player can read them.
+      if (!reduced) zoomTimer.current = window.setTimeout(() => setZoomed(false), ZOOM_HOLD_MS);
       stopSound();
       // The opening guidance expires, not the dice result.
       setGuideDeadline(Date.now() + GUIDE_MS);
@@ -201,7 +211,7 @@ export function useDiceRoller(contextKey = "setup") {
   // The timestamp also prevents stale highlighting after the app was in the background.
   const currentRoll = roll?.contextKey === contextKey ? roll : null;
   const guideVisible = !!currentRoll && !rolling && guideDeadline > Date.now();
-  return { sound, guide, guideVisible, roll: currentRoll, rolling, error, toggleSound, toggleGuide, startRoll };
+  return { sound, guide, guideVisible, roll: currentRoll, rolling, zoomed: !!currentRoll && zoomed, error, toggleSound, toggleGuide, startRoll };
 }
 
 type DiceController = ReturnType<typeof useDiceRoller>;
@@ -279,15 +289,17 @@ export function DiceRoller({ controller, compact = false, onClose, openingGuide,
   controller: DiceController; compact?: boolean; onClose?: () => void;
   openingGuide?: OpeningGuide | null; fourPlayer?: boolean; inHand?: boolean;
 }) {
-  const { sound, guide, guideVisible, roll, rolling, error, startRoll, toggleSound, toggleGuide } = controller;
+  const { sound, guide, guideVisible, roll, rolling, zoomed, error, startRoll, toggleSound, toggleGuide } = controller;
   const status = rollDescription(controller);
   const open = guide && guideVisible && !rolling ? openingGuide?.opening : undefined;
-  if (compact) return <div className={styles.compact}>
-    <button type="button" className={styles.chamberButton} onClick={startRoll} disabled={rolling}
-      aria-label="中央のサイコロを振る" aria-describedby="live-dice-status">
-      <Chamber controller={controller}/>
-    </button>
-    <span id="live-dice-status" className={`${styles.compactStatus} ${error ? styles.error : ""}`} role="status" aria-live="polite">{error ? "再試行してください" : status}</span>
+  if (compact) return <div className={styles.compact} data-dice-zoom={zoomed ? "true" : undefined}>
+    <div className={styles.compactLens}>
+      <button type="button" className={styles.chamberButton} onClick={startRoll} disabled={rolling}
+        aria-label="中央のサイコロを振る" aria-describedby="live-dice-status">
+        <Chamber controller={controller}/>
+      </button>
+      <span id="live-dice-status" className={`${styles.compactStatus} ${error ? styles.error : ""}`} role="status" aria-live="polite">{error ? "再試行してください" : status}</span>
+    </div>
   </div>;
   return <section className={styles.panel}>
     <div className={liveStyles.modalTitle}>

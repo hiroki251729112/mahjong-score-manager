@@ -718,3 +718,37 @@
 /* A temporary gold outline identifies only the opening wall's owner. */
 .openingSeat::after { border: 2px solid #ffdc91; box-shadow: 0 0 0 2px #e4b45444, 0 0 9px #ffd28b55; }
 .openingBadge { background: #edc779; border-color: #ffdda0; color: #2c2517; }
+
+/* Brief dice focus: dim the felt and score cards, not the opening-wall marker.
+   The table remains fixed in place and the shading never intercepts a tap. */
+.boardWithDice::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: #000;
+  opacity: 0;
+  transition: opacity 300ms ease;
+  pointer-events: none;
+  border-radius: inherit;
+}
+.centerWithDice { z-index: 3; }
+.centerWithDice > .centerRound,
+.centerWithDice > .centerCaption,
+.centerWithDice > .roundEnd { transition: opacity 300ms ease; }
+.boardWithDice:has([data-dice-zoom="true"])::after { opacity: .36; }
+.boardWithDice:has([data-dice-zoom="true"]) .centerWithDice > .centerRound,
+.boardWithDice:has([data-dice-zoom="true"]) .centerWithDice > .centerCaption,
+.boardWithDice:has([data-dice-zoom="true"]) .centerWithDice > .roundEnd { opacity: .38; }
+.boardWithDice:has([data-dice-zoom="true"]) .openingSeat { z-index: 3; }
+@media (prefers-reduced-motion: reduce) {
+  .boardWithDice::after,
+  .centerWithDice > .centerRound,
+  .centerWithDice > .centerCaption,
+  .centerWithDice > .roundEnd { transition: none; }
+  .boardWithDice:has([data-dice-zoom="true"])::after,
+  .boardWithDice::after { opacity: 0; }
+  .boardWithDice:has([data-dice-zoom="true"]) .centerWithDice > .centerRound,
+  .boardWithDice:has([data-dice-zoom="true"]) .centerWithDice > .centerCaption,
+  .boardWithDice:has([data-dice-zoom="true"]) .centerWithDice > .roundEnd { opacity: 1; }
+}

@@ -336,7 +336,7 @@ export default function MemberStyleAnalysis({ games, memberId, memberName }: { g
       <h3 className="mt-4 text-xs font-bold text-[#87c99f]">局別成績</h3>
       <DetailGrid items={[
         ["和了率",percent(hand.winRate)],["放銃率",percent(hand.dealInRate)],
-        ["ツモ率（和了時）",percent(hand.tsumoRate)],["荒牌流局時聴牌率",percent(hand.tenpaiRate)],
+        ["ツモ率（和了時）",percent(hand.tsumoRate)],["流局時聴牌率",percent(hand.tenpaiRate)],
         ["平均和了打点",points(hand.averageWin)],["平均放銃打点",points(hand.averageLoss)],
       ]}/>
       <h3 className="mt-4 text-xs font-bold text-[#87c99f]">親・子の成績</h3>

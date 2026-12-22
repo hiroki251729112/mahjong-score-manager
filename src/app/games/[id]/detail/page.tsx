@@ -92,7 +92,7 @@ function HandStats({ data, name }: { data: LiveResultPayload; name: (id: number)
       pct(riichi,n), pct(called,n), pct(tenpai,draws.length),
       won.length ? fmt(won.reduce((sum,w) => sum+(w.score?.handPoints ?? 0),0)/won.length) : "—", maximum == null ? "—" : maximum + "回"] };
   });
-  const rows = ["対象局数","和了回数","和了率","放銃回数","放銃率","立直率","副露率","荒牌流局時聴牌率","平均和了打点","最高連荘数"];
+  const rows = ["対象局数","和了回数","和了率","放銃回数","放銃率","立直率","副露率","流局時聴牌率","平均和了打点","最高連荘数"];
   return <section className={card}><h2 className="mb-3 font-bold">メンバー別成績</h2>
     <table className="w-full table-fixed text-center text-xs tabular-nums">
       <thead className="bg-purple-100"><tr><th className="w-[26%] py-2 text-left pl-1">項目</th>{stats.map((p) => <th key={p.id} className="p-1"><AutoFitName name={name(p.id)} maxSize={12}/></th>)}</tr></thead>
