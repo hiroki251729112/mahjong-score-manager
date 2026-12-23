@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { matchRules, defaultRules } from "@/lib/live-mahjong";
+import { matchRules, defaultRules, availableAbortiveDraws } from "@/lib/live-mahjong";
 import type { LiveRules } from "@/lib/live-mahjong";
 import { LiveMatchRuleControls } from "@/components/LiveMatchRuleControls";
 
@@ -157,7 +157,13 @@ export default function CreateMatchPage() {
   const [rate, setRate] = useState("テンゴ");
   const [customRate, setCustomRate] = useState("");
 
-  const [liveRules, setLiveRules] = useState<LiveRules>(defaultRules(4));
+  const [liveRules, setLiveRules] = useState<LiveRules>(() => ({
+    ...defaultRules(4),
+    tobi: true,
+    kiriage: true,
+    countedYakuman: true,
+    abortiveDraws: availableAbortiveDraws(4).filter(reason => reason !== "fourRiichi"),
+  }));
   const [bankruptcy, setBankruptcy] = useState("あり");
   const [fee, setFee] = useState("なし");
 
@@ -287,6 +293,9 @@ export default function CreateMatchPage() {
       tobi: previous.tobi,
       endTarget: previous.endTarget,
       endTargetMode: previous.endTargetMode,
+      // Preserve selected draw rules when changing the player count.
+      // matchRules filters out rules inapplicable to the selected count on save.
+      abortiveDraws: previous.abortiveDraws,
     }));
 
     if (type === "3人麻雀") {

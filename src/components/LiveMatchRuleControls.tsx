@@ -66,7 +66,7 @@ export function LiveMatchRuleControls({ rules, setRules, count, returnPoint }: {
             <label key={reason} className="flex items-center justify-between gap-3 text-sm">
               <span>{ABORTIVE_DRAW_LABELS[reason]}</span>
               <input type="checkbox" checked={rules.abortiveDraws?.includes(reason) ?? false}
-                onChange={e => setRules(r => ({ ...r, abortiveDraws: availableAbortiveDraws(count).filter(value =>
+                onChange={e => setRules(r => ({ ...r, abortiveDraws: availableAbortiveDraws(4).filter(value =>
                   value === reason ? e.target.checked : r.abortiveDraws?.includes(value)) }))}
                 className="h-5 w-5 shrink-0 accent-[#267344]" />
             </label>
