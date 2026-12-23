@@ -255,6 +255,10 @@ export default function Home() {
               成績詳細
             </Link>
 
+            <Link href="/settings" className="block border-b p-3 hover:bg-gray-100">
+              設定
+            </Link>
+
             <button
               onClick={logout}
               className="w-full p-3 text-left hover:bg-gray-100"

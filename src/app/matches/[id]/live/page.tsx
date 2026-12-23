@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
+import { useRiichiMusic } from "@/lib/use-riichi-music";
 import {
   WINDS,
   ABORTIVE_DRAW_LABELS,
@@ -465,6 +466,11 @@ export default function LiveMahjongPage() {
     }
     updateCloud(write);
     setDraft(next);
+    // Music is a best-effort effect only; it must never prevent score saving.
+    try {
+      const nextState = next ? getLiveState(next) : null;
+      music.reconcile(nextState?.riichi ?? [], !!nextState && !nextState.endReason, true);
+    } catch { /* continue score recording */ }
     void runCloudWrite(write, storageKey, members.map(m => m.id), startPoint);
   };
 
@@ -563,6 +569,8 @@ export default function LiveMahjongPage() {
   };
 
   const live = draft ? getLiveState(draft) : null;
+  const music = useRiichiMusic(members.map(m => m.id), live?.riichi ?? [],
+    activeGame && !live?.endReason && panel !== "finish" && !pendingSave);
   const diceContext = live && draft ? `${matchId}:${draft.order.join(",")}:${live.roundIndex}:${live.honba}:${draft.history.filter(isRoundEndEvent).length}:${live.endReason ?? ""}` : `${matchId}:setup`;
   const diceController = useDiceRoller(diceContext);
   const opening = draft && live && !live.endReason && diceController.roll && diceController.guideVisible && !diceController.rolling
@@ -584,6 +592,7 @@ export default function LiveMahjongPage() {
     setActionError("");
   };
   const openFinish = (mode: FinishMode) => {
+    music.stop();
     setFinishMode(mode);
     setSaveError("");
     setCanReturn(false);
@@ -770,6 +779,7 @@ export default function LiveMahjongPage() {
               <button type="button" className={styles.toolbarButton} disabled={!!live.endReason || !syncReady} onClick={openTransfer}>点数移動</button>
             </div>
             <p className={styles.footerMeta} role="status">持ち点＋供託 {(total + live.deposits * 1000).toLocaleString("ja-JP")}点 · {cloudStatus}</p>
+            {music.blocked && <button type="button" className={styles.toolbarButton} onClick={music.retry}>♪ 立直音楽を再生</button>}
             {syncWarning && <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-[#eacb83]">
               <span>{cloudMessage || "端末内に記録を保持しています。"}</span>
               <button type="button" className={styles.toolbarButton} onClick={retryCloud}>保存を再試行</button>
@@ -912,6 +922,13 @@ export default function LiveMahjongPage() {
                 <p className={styles.wizardHelp}>{live.endReason ? END_REASON_LABELS[live.endReason] : "途中終了では現在の点数から最終成績を確認できます。"}</p>
                 <button type="button" className={styles.modalAction} onClick={() => openPanel("history")}>対局履歴</button>
                 <button type="button" className={styles.modalAction} onClick={() => openPanel("dice")}>サイコロ</button>
+                {music.enabled && <button type="button" className={styles.modalAction} onClick={music.toggleMute}>
+                  立直音楽：{music.muted ? "OFF（一時停止中）" : "ON"}
+                </button>}
+                {music.enabled && music.playing && <p className={styles.wizardHelp}>再生中：{getName(music.playing.member_id)} · {music.playing.title}</p>}
+                {music.blocked && <button type="button" className={styles.modalAction} onClick={music.retry}>立直音楽を再生</button>}
+                {music.loading && <p className={styles.wizardHelp}>立直音楽を読み込み中…</p>}
+                {music.failed && <p className={styles.wizardHelp}>立直音楽を読み込めませんでした。点数記録は続けられます。</p>}
                 <button type="button" className={styles.modalAction} disabled={!!live.endReason || !syncReady} onClick={openTransfer}>点数移動（修正）</button>
                 <p role="status" className={styles.wizardHelp}>{cloudStatus}</p>
                 {!syncReady && <button type="button" className={styles.modalAction} disabled={cloudBusy} onClick={retryCloud}>クラウド保存を再試行</button>}

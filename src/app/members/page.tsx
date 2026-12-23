@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { cleanupDeletedMemberMusic } from "@/lib/riichi-music";
 
 type Member = {
   id: number;
@@ -245,6 +246,8 @@ export default function MembersPage() {
       return;
     }
 
+    try { await cleanupDeletedMemberMusic(user.id, member.id); }
+    catch { alert("メンバーは削除済みですが、音楽ファイルの削除に失敗しました。"); }
     fetchMembers();
   };
 
