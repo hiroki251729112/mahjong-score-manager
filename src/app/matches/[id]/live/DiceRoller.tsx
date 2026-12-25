@@ -18,10 +18,10 @@ const pips: Record<DieFace, number[]> = {
   5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9],
 };
 
-type Motion = { tilt: number; rattleX: number; rattleY: number; direction: number; duration: number };
+type Motion = { tilt: number; direction: number; duration: number };
 const initialMotion: [Motion, Motion] = [
-  { tilt: -9, rattleX: -16, rattleY: 12, direction: 1, duration: 1700 },
-  { tilt: 12, rattleX: 16, rattleY: -12, direction: -1, duration: ROLL_MS },
+  { tilt: -9, direction: 1, duration: 1700 },
+  { tilt: 12, direction: -1, duration: ROLL_MS },
 ];
 
 // Cosmetic variation only. Neither this nor the audio can affect the draw.
@@ -29,8 +29,6 @@ function visualMotion(index: 0 | 1): Motion {
   const side = index === 0 ? -1 : 1;
   return {
     tilt: side * (5 + Math.random() * 14),
-    rattleX: side * (13 + Math.random() * 9),
-    rattleY: -side * (14 + Math.random() * 8),
     direction: Math.random() < .5 ? -1 : 1,
     duration: index === 0 ? 1650 + Math.round(Math.random() * 100) : ROLL_MS,
   };
@@ -48,8 +46,6 @@ function Die({ value, index, rolling, motion }: { value: DieFace; index: 0 | 1; 
     "--spin-z": direction * 720 + "deg",
     "--direction": direction,
     "--tilt": motion.tilt + "deg",
-    "--rattle-x": motion.rattleX + "%",
-    "--rattle-y": motion.rattleY + "%",
     "--duration": motion.duration + "ms",
   } as CSSProperties;
   return <span className={`${styles.dieSlot} ${index === 0 ? styles.left : styles.right + " " + styles.redDie} ${rolling ? styles.rolling : ""}`} style={style} aria-hidden="true">
@@ -65,8 +61,7 @@ function Die({ value, index, rolling, motion }: { value: DieFace; index: 0 | 1; 
   </span>;
 }
 
-// Quiet, original impact sounds synthesized locally. No recording or audio
-// download is needed. Start the context from the user's roll-button gesture.
+// Existing impact sound. Start the context from the user's roll-button gesture.
 function makeRollSound(duration: number): AudioContext | null {
   let context: AudioContext | null = null;
   try {
@@ -76,7 +71,7 @@ function makeRollSound(duration: number): AudioContext | null {
     const ctx = context;
     void ctx.resume().catch(()=>{});
     const master = ctx.createGain();
-    master.gain.value = 0.23;
+    master.gain.value = 0.48;
     master.connect(ctx.destination);
     const noise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * .045), ctx.sampleRate);
     const data = noise.getChannelData(0);

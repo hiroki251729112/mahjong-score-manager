@@ -912,32 +912,54 @@ export default function LiveMahjongPage() {
             )}
 
             {panel === "menu" && (
-              <section className={styles.modalSimple}>
-                <div className={styles.modalTitle}><h2>対局メニュー</h2><button type="button" className={styles.toolbarButton} onClick={close}>閉じる</button></div>
-                <button type="button" className={styles.endChoice} onClick={() => openPanel("rules")}>
-                  <span><strong>対局進行ルール</strong><small>切り上げ満貫：{draft.rules.kiriage ? "あり" : "なし"} · 飛び終了：{draft.rules.tobi ? "あり" : "なし"}</small></span><span>›</span>
-                </button>
-                <button type="button" className={`${styles.modalAction} ${styles.primary}`}
-                  disabled={!syncReady} onClick={() => openFinish(live.endReason ? "automatic" : "manual")}>{live.endReason ? "対戦終了・成績保存" : "途中終了"}</button>
-                <p className={styles.wizardHelp}>{live.endReason ? END_REASON_LABELS[live.endReason] : "途中終了では現在の点数から最終成績を確認できます。"}</p>
-                <button type="button" className={styles.modalAction} onClick={() => openPanel("history")}>対局履歴</button>
-                <button type="button" className={styles.modalAction} onClick={() => openPanel("dice")}>サイコロ</button>
-                {music.enabled && <button type="button" className={styles.modalAction} onClick={music.toggleMute}>
-                  立直音楽：{music.muted ? "OFF（一時停止中）" : "ON"}
-                </button>}
-                {music.enabled && music.playing && <p className={styles.wizardHelp}>再生中：{getName(music.playing.member_id)} · {music.playing.title}</p>}
-                {music.blocked && <button type="button" className={styles.modalAction} onClick={music.retry}>立直音楽を再生</button>}
-                {music.loading && <p className={styles.wizardHelp}>立直音楽を読み込み中…</p>}
-                {music.failed && <p className={styles.wizardHelp}>立直音楽を読み込めませんでした。点数記録は続けられます。</p>}
-                <button type="button" className={styles.modalAction} disabled={!!live.endReason || !syncReady} onClick={openTransfer}>点数移動（修正）</button>
-                <p role="status" className={styles.wizardHelp}>{cloudStatus}</p>
-                {!syncReady && <button type="button" className={styles.modalAction} disabled={cloudBusy} onClick={retryCloud}>クラウド保存を再試行</button>}
-                {syncReady ? <Link href={`${matchPath}/record`} className={styles.modalAction}>対局を中断して戻る（下書き保持）</Link> :
-                  <button type="button" className={styles.modalAction} disabled>対局を中断して戻る（保存待ち）</button>}
-                <button type="button" className={styles.modalAction} disabled={!syncReady} onClick={() => window.location.reload()}>クラウドの最新記録を読み込む</button>
-                <button type="button" className={styles.modalAction} style={{ color: "#fb7185" }} disabled={!syncReady} onClick={reset}>記録を破棄して座席設定へ</button>
-                {actionError && <p role="alert" className="text-sm text-[#fb7185]">{actionError}</p>}
+              <section className={styles.matchMenu}>
+                <div className={styles.menuHeader}>
+                  <div><h2>対局メニュー</h2><span>{round} · {live.honba}本場</span></div>
+                  <button type="button" className={styles.menuClose} aria-label="閉じる" onClick={close}>×</button>
+                </div>
 
+                <div className={styles.menuGroup}>
+                  <h3>対局情報・操作</h3>
+                  <div className={styles.menuRows}>
+                    <button type="button" className={styles.menuRow} onClick={() => openPanel("history")}>
+                      <span className={styles.menuIcon} aria-hidden="true">≡</span><span className={styles.menuLabel}><strong>対局履歴</strong><small>局ごとの記録を確認</small></span><span className={styles.menuChevron} aria-hidden="true">›</span>
+                    </button>
+                    <button type="button" className={styles.menuRow} onClick={() => openPanel("rules")}>
+                      <span className={styles.menuIcon} aria-hidden="true">⚙</span><span className={styles.menuLabel}><strong>対局進行ルール</strong><small>切り上げ満貫・飛び終了など</small></span><span className={styles.menuChevron} aria-hidden="true">›</span>
+                    </button>
+                    <button type="button" className={styles.menuRow} disabled={!!live.endReason || !syncReady} onClick={openTransfer}>
+                      <span className={styles.menuIcon} aria-hidden="true">±</span><span className={styles.menuLabel}><strong>点数移動（修正）</strong></span><span className={styles.menuChevron} aria-hidden="true">›</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className={styles.menuGroup}>
+                  <h3>立直音楽</h3>
+                  <div className={styles.menuRows}>
+                    {music.enabled ? <button type="button" role="switch" aria-checked={!music.muted} className={styles.menuRow} onClick={music.toggleMute}>
+                      <span className={styles.menuIcon} aria-hidden="true">♪</span><span className={styles.menuLabel}><strong>立直音楽</strong><small>{music.playing ? `再生中：${getName(music.playing.member_id)}` : "この対局での再生"}</small></span><span className={`${styles.menuSwitch} ${!music.muted ? styles.menuSwitchOn : ""}`}>{music.muted ? "OFF" : "ON"}</span>
+                    </button> : <div className={styles.menuRow}><span className={styles.menuIcon} aria-hidden="true">♪</span><span className={styles.menuLabel}><strong>立直音楽</strong><small>{music.loading ? "読み込み中…" : music.failed ? "読み込めませんでした" : "ホームの設定で変更できます"}</small></span><span className={styles.menuSwitch}>OFF</span></div>}
+                    {music.blocked && <button type="button" className={styles.menuRow} onClick={music.retry}><span className={styles.menuLabel}><strong>音楽を再生する</strong></span><span className={styles.menuChevron}>›</span></button>}
+                  </div>
+                  {music.failed && music.enabled && <p className={styles.menuMessage}>一部の音楽を読み込めませんでした。</p>}
+                </div>
+
+                <div className={styles.menuGroup}>
+                  <div className={styles.menuGroupHeader}>
+                    <h3>終了・中断</h3>
+                    <span role="status" className={syncReady ? styles.menuSaved : styles.menuSyncing}>{syncReady ? "✓ 保存済み" : cloudStatus}</span>
+                  </div>
+                  {!syncReady && <button type="button" className={styles.menuRetry} disabled={cloudBusy} onClick={retryCloud}>クラウド保存を再試行</button>}
+                  <button type="button" className={`${styles.menuRow} ${styles.menuFinish}`} disabled={!syncReady}
+                    onClick={() => openFinish(live.endReason ? "automatic" : "manual")}>
+                    <span className={styles.menuIcon} aria-hidden="true">✓</span><span className={styles.menuLabel}><strong>{live.endReason ? "対戦終了・成績保存" : "途中終了"}</strong><small>{live.endReason ? END_REASON_LABELS[live.endReason] : "現在の点数で成績を確定する"}</small></span><span className={styles.menuChevron} aria-hidden="true">›</span>
+                  </button>
+                  {syncReady ? <Link href={`${matchPath}/record`} className={`${styles.menuRow} ${styles.menuSeparate}`}><span className={styles.menuIcon} aria-hidden="true">Ⅱ</span><span className={styles.menuLabel}><strong>中断して戻る</strong><small>下書きを保持して後から再開</small></span><span className={styles.menuChevron} aria-hidden="true">›</span></Link> :
+                    <button type="button" className={`${styles.menuRow} ${styles.menuSeparate}`} disabled><span className={styles.menuLabel}><strong>中断して戻る</strong><small>クラウド保存待ち</small></span></button>}
+                </div>
+
+                <button type="button" className={styles.menuDiscard} disabled={!syncReady} onClick={reset}>記録を破棄して座席設定へ</button>
+                {actionError && <p role="alert" className="text-sm text-[#fb7185]">{actionError}</p>}
               </section>
             )}
           </LiveOverlay>

@@ -116,17 +116,28 @@
   box-shadow: inset 0 .5px 1px #000a;
 }
 .redPip { width: 105%; background: radial-gradient(circle at 62% 64%, #d25b50, #841c20 80%); }
-.rolling .flight { animation: rattle var(--duration) linear both; }
+/* Travel over the cup floor, not just within each die's own footprint.
+   Opposite paths keep the two 3D dice separate and inside the circular wall. */
+.dieSlot.rolling { animation: cupTravel 1800ms linear both; }
+.rolling .flight { animation: cupBounce var(--duration) linear both; }
 .rolling .cube { animation: tumble var(--duration) linear both; }
-/* Small, alternating impacts; never launch the cubes out of the opening. */
-@keyframes rattle {
-  0%,100% { transform: translate(0,0); }
-  6%,18%,30%,42% { transform: translate(var(--rattle-x), var(--rattle-y)) scale(.98); }
-  12%,24%,36%,48% { transform: translate(calc(-.65 * var(--rattle-x)), calc(-.9 * var(--rattle-y))) scale(1.03); }
-  55%,70% { transform: translate(calc(.75 * var(--rattle-x)), calc(.75 * var(--rattle-y))); }
-  62%,77% { transform: translate(calc(-.5 * var(--rattle-x)), calc(-.6 * var(--rattle-y))); }
-  84% { transform: translate(calc(.4 * var(--rattle-x)), calc(.4 * var(--rattle-y))); }
-  92% { transform: translate(calc(-.12 * var(--rattle-x)), calc(-.12 * var(--rattle-y))); }
+@keyframes cupTravel {
+  0%, 100% { left: calc(50% + var(--side) * 17%); top: calc(50% + var(--side) * 6%); }
+  8%  { left: calc(50% + var(--side) * 24%); top: calc(50% - var(--side) * 10%); }
+  17% { left: calc(50% + var(--side) * 13%); top: calc(50% - var(--side) * 25%); }
+  27% { left: calc(50% - var(--side) * 10%); top: calc(50% - var(--side) * 25%); }
+  38% { left: calc(50% - var(--side) * 26%); top: calc(50% - var(--side) * 5%); }
+  49% { left: calc(50% - var(--side) * 16%); top: calc(50% + var(--side) * 21%); }
+  61% { left: calc(50% + var(--side) * 12%); top: calc(50% + var(--side) * 23%); }
+  72% { left: calc(50% + var(--side) * 25%); top: calc(50% - var(--side) * 4%); }
+  83% { left: calc(50% + var(--side) * 19%); top: calc(50% + var(--side) * 10%); }
+  93% { left: calc(50% + var(--side) * 18%); top: calc(50% + var(--side) * 5%); }
+}
+@keyframes cupBounce {
+  0%, 100% { transform: scale(1); }
+  8%, 27%, 49%, 72% { transform: scale(.96); }
+  17%, 38%, 61% { transform: scale(1.06); }
+  83% { transform: scale(1.02); }
 }
 @keyframes tumble {
   0% {
@@ -175,13 +186,13 @@
 .soundOff { background: #242824; color: #a0aaa2; border-color: #414b44; }
 .error { color: #fb7185; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) {
-  .rolling .cube, .rolling .flight { animation: none; }
+  .dieSlot.rolling, .rolling .cube, .rolling .flight { animation: none; }
 }
 
 /* A circular covered dice cup, mounted in a compact metal centre plate. */
 .mechanism { padding: 10px; background: radial-gradient(ellipse, #234433, #14241c 82%); }
 .chamberButton {
-  width: 178px;
+  width: 194px;
   padding: 4px;
   border-radius: 23%;
   border: 1px solid #7f8983;
@@ -199,9 +210,9 @@
 }
 .chamber {
   display: grid;
-  width: 83%;
+  width: 92%;
   aspect-ratio: 1;
-  padding: 4%;
+  padding: 3%;
   border: 1px solid #b8c1bb;
   border-radius: 50%;
   background: conic-gradient(from 25deg,#dce3dc,#727f76,#edf0e9,#4b574f,#c9d0ca,#dce3dc);
@@ -211,7 +222,7 @@
   height: auto;
   width: 100%;
   aspect-ratio: 1;
-  --die-size: 28px;
+  --die-size: 35px;
   border: 1px solid #111b15;
   border-radius: 50%;
   background: radial-gradient(ellipse at 50% 60%,#3a5940,#28432f 55%,#182d21 87%,#101d15);
@@ -223,8 +234,8 @@
   background: linear-gradient(155deg,#e5f4ec14 0%,#e5f4ec09 25%,transparent 45%,transparent 86%,#ecfff20a);
   box-shadow: inset 0 1px 2px #e9fff46b,inset 0 -1px 4px #0005;
 }
-.left { left: 32%; top: 45%; }
-.right { left: 69%; top: 57%; }
+.left { --side: -1; left: 33%; top: 44%; }
+.right { --side: 1; left: 67%; top: 56%; }
 .redDie .face {
   background: linear-gradient(145deg,#e86a62,#a92e31 95%);
   border-color: #ad4441;
@@ -235,9 +246,9 @@
   box-shadow: inset 0 .5px 1px #b9a390;
 }
 .compact { width: 100%; gap: .35cqw; }
-.compact .chamberButton { width: 17cqw; padding: .45cqw; border-radius: 23%; }
-.compact .chamber { border-radius: 50%; padding: 4%; border-width: .5px; }
-.compact .stage { height: auto; --die-size: 3.8cqw; border-radius: 50%; }
+.compact .chamberButton { width: 18cqw; padding: .45cqw; border-radius: 23%; }
+.compact .chamber { border-radius: 50%; padding: 3%; border-width: .5px; }
+.compact .stage { height: auto; --die-size: 3.2cqw; border-radius: 50%; }
 .compactStatus { font-size: 2.4cqw; }
 
 .controls { justify-content: space-between; gap: 4px; flex-wrap: wrap; }

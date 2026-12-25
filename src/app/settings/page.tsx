@@ -9,6 +9,9 @@ import {
   loadMusicTracks, musicTime, replaceMusic, saveMusicSettings, updateMusicTrack, validateMP3,
 } from "@/lib/riichi-music";
 import type { MusicSettings, MusicTrack } from "@/lib/riichi-music";
+import { MusicVolume } from "@/lib/music-volume";
+import { MusicSettingsAutosave } from "@/lib/music-settings-autosave";
+import type { SaveStatus } from "@/lib/music-settings-autosave";
 
 type Member = { id: number; name: string };
 type ChosenFile = { file: File; duration: number };
@@ -24,6 +27,8 @@ export default function SettingsPage() {
   const [userId, setUserId] = useState("");
   const [members, setMembers] = useState<Member[]>([]);
   const [settings, setSettings] = useState<MusicSettings>({ ...DEFAULT_MUSIC });
+  const saveQueue = useRef<MusicSettingsAutosave | null>(null);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
   const [tracks, setTracks] = useState<MusicTrack[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -41,6 +46,10 @@ export default function SettingsPage() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState("");
   const preview = useRef<HTMLAudioElement>(null);
+  const previewVolume = useRef<MusicVolume | null>(null);
+  const previewGeneration = useRef(0);
+  const [previewPlaying, setPreviewPlaying] = useState(false);
+  const [previewTime, setPreviewTime] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -62,6 +71,9 @@ export default function SettingsPage() {
         setUserId(user.id);
         setMembers((memberResult.data ?? []) as Member[]);
         setSettings(music);
+        saveQueue.current = new MusicSettingsAutosave(music,
+          value => saveMusicSettings(user.id, value),
+          status => { if (active) setSaveStatus(status); });
         setTracks(allTracks);
       } catch (e) {
         if (active) setLoadError("設定を読み込めませんでした。立直音楽用のSQLの実行状況を確認してください。" + "（" + errorText(e) + "）");
@@ -76,8 +88,13 @@ export default function SettingsPage() {
     setPreviewUrl("");
     setPreviewError("");
     setPreviewLoading(Boolean(chosen || selected));
+    setPreviewPlaying(false);
+    setPreviewTime(0);
+    previewGeneration.current++;
     const previousAudio = preview.current;
     previousAudio?.pause();
+    previewVolume.current?.dispose();
+    previewVolume.current = null;
     if (chosen || selected) void (async () => {
       try {
         const blob = chosen?.file ?? await downloadMusic(selected!);
@@ -95,6 +112,37 @@ export default function SettingsPage() {
     };
   }, [chosen, selected]);
 
+  useEffect(() => {
+    return () => {
+      previewGeneration.current++;
+      previewVolume.current?.dispose();
+      previewVolume.current = null;
+    };
+  }, [previewUrl]);
+
+  // The latest settings are queued automatically; the home link also waits
+  // for the last write so immediate navigation cannot lose a slider change.
+  useEffect(() => {
+    const online = () => { if (saveQueue.current?.pending) void saveQueue.current.flush(); };
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (saveQueue.current?.pending) { event.preventDefault(); event.returnValue = ""; }
+    };
+    window.addEventListener("online", online);
+    window.addEventListener("beforeunload", beforeUnload);
+    return () => {
+      window.removeEventListener("online", online);
+      window.removeEventListener("beforeunload", beforeUnload);
+    };
+  }, []);
+
+  const changeSettings = (patch: Partial<MusicSettings>) => {
+    const queue = saveQueue.current;
+    if (!queue) return;
+    const next = queue.change(patch);
+    setSettings(next);
+    if (patch.volume !== undefined) previewVolume.current?.setVolume(next.volume);
+  };
+
   const clearMessages = () => { setNotice(""); setErr(""); };
   const chooseMember = (id: number) => {
     if (lock.current) return;
@@ -103,16 +151,6 @@ export default function SettingsPage() {
     setMemberId(id); setChosen(null); setTitle(track?.title ?? ""); setStart(track?.start_seconds ?? 0);
     if (fileInput.current) fileInput.current.value = "";
     clearMessages();
-  };
-
-  const saveSettings = async () => {
-    if (lock.current) return;
-    lock.current = true; setBusy(true); clearMessages();
-    try {
-      await saveMusicSettings(userId, settings);
-      setNotice("立直音楽の設定を保存しました。");
-    } catch (e) { setErr(errorText(e)); }
-    finally { lock.current = false; setBusy(false); }
   };
 
   const chooseFile = async (file: File | undefined) => {
@@ -164,17 +202,53 @@ export default function SettingsPage() {
   const audition = () => {
     const player = preview.current;
     if (!player || !duration || start < 0 || start >= duration) return;
+    const generation = ++previewGeneration.current;
+    setPreviewError("");
     try {
-      player.volume = settings.volume / 100;
-      player.muted = settings.volume === 0;
+      if (!previewVolume.current) previewVolume.current = new MusicVolume(player);
+      const volume = previewVolume.current;
+      volume.setVolume(saveQueue.current?.value.volume ?? settings.volume);
       player.currentTime = start;
-      void player.play().catch(() => setPreviewError("曲を再生できませんでした。もう一度お試しください。"));
-    } catch { setPreviewError("曲を再生できませんでした。"); }
+      const ready = volume.activate();
+      const playback = player.play();
+      setPreviewPlaying(true);
+      void Promise.all([ready, playback]).catch(() => {
+        if (previewGeneration.current !== generation) return;
+        player.pause();
+        setPreviewPlaying(false);
+        setPreviewError("曲を再生できませんでした。もう一度お試しください。");
+      });
+    } catch {
+      setPreviewPlaying(false);
+      setPreviewError("曲を再生できませんでした。");
+    }
   };
+
+  const stopPreview = () => {
+    previewGeneration.current++;
+    preview.current?.pause();
+    setPreviewPlaying(false);
+  };
+
+  const volumeControl = () => (
+    <label className="block space-y-2">
+      <span className="flex justify-between text-sm">音量 <strong>{settings.volume}%</strong></span>
+      <input className="w-full accent-[#86c99d]" type="range" min={0} max={100} step={5} value={settings.volume}
+        disabled={busy} onChange={e => changeSettings({ volume: Number(e.target.value) })} />
+    </label>
+  );
 
   return (
     <main className="mx-auto min-h-screen max-w-lg space-y-5 bg-[#090909] p-4 pb-10">
-      <Link href="/" className="inline-block text-sm text-[#a7dfb8]">← ホームへ戻る</Link>
+      <Link href="/" className="inline-block text-sm text-[#a7dfb8]" onClick={e => {
+        if (busy) { e.preventDefault(); return; }
+        if (!saveQueue.current?.pending) return;
+        e.preventDefault();
+        void (async () => {
+          if (await saveQueue.current?.flush()) router.push("/");
+          else window.alert("設定を保存できませんでした。通信状況を確認して、再試行してください。");
+        })();
+      }}>← ホームへ戻る</Link>
       <h1 className="text-2xl font-bold">設定</h1>
       {loading ? <p role="status" className="text-gray-500">読み込み中…</p> : loadError ? (
         <section className={card}>
@@ -187,34 +261,29 @@ export default function SettingsPage() {
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-lg font-bold">立直音楽</h2>
               <button type="button" role="switch" aria-checked={settings.enabled} aria-label="立直音楽"
-                disabled={busy} onClick={() => setSettings(s => ({ ...s, enabled: !s.enabled }))}
+                disabled={busy} onClick={() => changeSettings({ enabled: !settings.enabled })}
                 className={`min-w-20 rounded-full border px-4 py-2 font-bold ${settings.enabled ? "border-[#86c99d] bg-[#267344]" : "border-[#444444] bg-[#222222] text-gray-500"}`}>
                 {settings.enabled ? "ON" : "OFF"}
               </button>
             </div>
-            <label className="block space-y-2">
-              <span className="flex justify-between text-sm">音量 <strong>{settings.volume}%</strong></span>
-              <input className="w-full accent-[#86c99d]" type="range" min={0} max={100} step={5} value={settings.volume}
-                disabled={busy} onChange={e => {
-                  const volume = Number(e.target.value);
-                  setSettings(s => ({ ...s, volume }));
-                  if (preview.current) { preview.current.volume = volume / 100; preview.current.muted = volume === 0; }
-                }} />
-            </label>
+            {volumeControl()}
             <fieldset className="space-y-2" disabled={busy}>
               <legend className="text-sm font-semibold">複数人が立直した場合</legend>
               <div className="grid grid-cols-2 gap-2">
                 {([{ value: "first", label: "先制立直優先" }, { value: "latest", label: "追っかけ立直優先" }] as const).map(item => (
                   <button type="button" key={item.value} aria-pressed={settings.priority === item.value}
-                    onClick={() => setSettings(s => ({ ...s, priority: item.value }))}
+                    onClick={() => changeSettings({ priority: item.value })}
                     className={`${button} ${settings.priority === item.value ? "bg-[#193b29] border-[#86c99d] text-[#a7dfb8]" : "bg-[#222222]"}`}>
                     {item.label}
                   </button>
                 ))}
               </div>
             </fieldset>
-            <button className={`${primary} w-full`} disabled={busy} onClick={saveSettings}>設定を保存</button>
-            <p className="text-xs leading-relaxed text-gray-500">iPhoneでは端末の音量ボタンも使用してください。</p>
+            <div className="flex min-h-6 flex-wrap items-center justify-end gap-2 text-xs" role="status" aria-live="polite">
+              {saveStatus === "saved" ? <span className="text-[#a7dfb8]">✓ 自動保存済み</span> :
+                saveStatus === "saving" ? <span className="text-gray-500">保存中…</span> :
+                  <><span className="text-[#fb7185]">設定を保存できませんでした</span><button type="button" className="text-[#a7dfb8] underline" onClick={() => void saveQueue.current?.flush()}>再試行</button></>}
+            </div>
           </section>
           <section className={card}>
             <h2 className="text-lg font-bold">メンバー別の曲</h2>
@@ -268,9 +337,23 @@ export default function SettingsPage() {
                   </div>
                   {previewLoading && <p className="text-sm text-gray-500">音楽を読み込み中…</p>}
                   {previewUrl && <>
-                    <audio key={previewUrl} ref={preview} src={previewUrl} controls preload="metadata" className="w-full"
-                      onLoadedMetadata={() => { if (preview.current) { preview.current.volume = settings.volume / 100; preview.current.muted = settings.volume === 0; } }} />
-                    <button className={`${button} w-full`} disabled={busy} type="button" onClick={audition}>指定位置から試聴</button>
+                    <audio key={previewUrl} ref={preview} src={previewUrl} preload="metadata"
+                      onTimeUpdate={e => setPreviewTime(e.currentTarget.currentTime)}
+                      onEnded={() => setPreviewPlaying(false)}
+                      onPause={() => setPreviewPlaying(false)}
+                      onError={() => { setPreviewPlaying(false); setPreviewError("曲を再生できませんでした。"); }} />
+                    <div className="space-y-3 rounded-xl border border-[#365c42] bg-[#191f1b] p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-gray-500">試聴 {musicTime(previewTime)} / {musicTime(duration)}</span>
+                        <button className={button} disabled={busy} type="button" onClick={previewPlaying ? stopPreview : audition}>
+                          {previewPlaying ? "停止" : "指定位置から試聴"}
+                        </button>
+                      </div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-[#333333]" aria-hidden="true">
+                        <div className="h-full bg-[#86c99d]" style={{ width: `${duration ? Math.min(100, 100 * previewTime / duration) : 0}%` }} />
+                      </div>
+                      {volumeControl()}
+                    </div>
                   </>}
                   {previewError && <p role="alert" className="text-sm text-[#fb7185]">{previewError}</p>}
                   <button type="button" className={`${primary} w-full`} disabled={busy || !title.trim() || start >= duration}

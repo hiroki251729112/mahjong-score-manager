@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { DEFAULT_MUSIC, downloadMusic, loadMusicSettings, loadMusicTracks, selectRiichiTrack } from "@/lib/riichi-music";
 import type { MusicSettings, MusicTrack } from "@/lib/riichi-music";
+import { MusicVolume } from "@/lib/music-volume";
 
 type LoadedTrack = MusicTrack & { url: string };
 type MusicResources = { settings: MusicSettings; tracks: Map<number, LoadedTrack>; failed: boolean; loading: boolean };
@@ -14,8 +15,11 @@ export function useRiichiMusic(memberIds: number[], riichi: number[], active: bo
   const [resources, setResources] = useState<MusicResources>({ settings: DEFAULT_MUSIC, tracks: new Map(), failed: false, loading: false });
   const [muted, setMuted] = useState(false);
   const [blocked, setBlocked] = useState(false);
+  const blockedRef = useRef(false);
+  const updateBlocked = useCallback((value: boolean) => { blockedRef.current = value; setBlocked(value); }, []);
   const [playing, setPlaying] = useState<MusicTrack | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
+  const audioVolume = useRef<MusicVolume | null>(null);
   const current = useRef<LoadedTrack | null>(null);
   const token = useRef(0);
 
@@ -31,8 +35,8 @@ export function useRiichiMusic(memberIds: number[], riichi: number[], active: bo
       player.load();
     }
     setPlaying(null);
-    setBlocked(false);
-  }, []);
+    updateBlocked(false);
+  }, [updateBlocked]);
 
   useEffect(() => {
     if (!key) return;
@@ -67,6 +71,9 @@ export function useRiichiMusic(memberIds: number[], riichi: number[], active: bo
     return () => {
       alive = false;
       stop();
+      audioVolume.current?.dispose();
+      audioVolume.current = null;
+      audio.current = null;
       urls.forEach(url => URL.revokeObjectURL(url));
     };
   }, [key, stop]);
@@ -78,26 +85,30 @@ export function useRiichiMusic(memberIds: number[], riichi: number[], active: bo
       player = new Audio();
       player.preload = "auto";
       audio.current = player;
+      audioVolume.current = new MusicVolume(player);
     }
-    player.volume = resources.settings.volume / 100;
-    player.muted = resources.settings.volume === 0;
+    const volume = audioVolume.current!;
+    volume.setVolume(resources.settings.volume);
     const unchanged = current.current?.object_path === track.object_path;
-    if (unchanged && (!retry || !player.paused)) return;
+    if (unchanged && (!retry || (!player.paused && !blockedRef.current))) return;
     const generation = ++token.current;
     current.current = track;
-    setBlocked(false);
+    updateBlocked(false);
     const failed = () => {
       if (token.current !== generation) return;
+      player.pause();
       setPlaying(null);
-      setBlocked(true);
+      updateBlocked(true);
     };
     const start = () => {
       try {
         player.currentTime = track.start_seconds;
-        void player.play().then(() => {
+        const ready = volume.activate();
+        const playback = player.play();
+        void Promise.all([ready, playback]).then(() => {
           if (token.current !== generation) return;
           setPlaying(track);
-          setBlocked(false);
+          updateBlocked(false);
         }).catch(failed);
       } catch { failed(); }
     };
@@ -108,7 +119,7 @@ export function useRiichiMusic(memberIds: number[], riichi: number[], active: bo
       player.src = track.url;
     }
     start();
-  }, [resources.settings.volume]);
+  }, [resources.settings.volume, updateBlocked]);
 
   const reconcile = useCallback((ids: number[], canPlay = true, retry = false) => {
     const track = canPlay && !muted && resources.settings.enabled && !document.hidden
