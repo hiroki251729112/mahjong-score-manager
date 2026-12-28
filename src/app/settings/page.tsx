@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import MusicWebSearch from "@/components/MusicWebSearch";
 import {
   DEFAULT_MUSIC, MAX_MUSIC_BYTES, audioDuration, deleteMusicTrack, downloadMusic, loadMusicSettings,
   loadMusicTracks, musicTime, replaceMusic, saveMusicSettings, updateMusicTrack,
@@ -57,7 +56,6 @@ export default function SettingsPage() {
   const [previewPlaying, setPreviewPlaying] = useState(false);
   const [previewTime, setPreviewTime] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
-  const [webSearchOpen, setWebSearchOpen] = useState(false);
   const editor = useRef<HTMLElement>(null);
   useEffect(() => {
     if (memberId !== null) editor.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -154,7 +152,6 @@ export default function SettingsPage() {
   const chooseMember = (id: number) => {
     if (lock.current) return;
     preview.current?.pause();
-    setWebSearchOpen(false);
     const track = tracks.find(t => t.member_id === id);
     setMemberId(id); setChosen(null); setTitle(track?.title ?? ""); setStart(track?.start_seconds ?? 0);
     setEnd(track ? musicEnd(track) : 0);
@@ -164,7 +161,6 @@ export default function SettingsPage() {
 
   const chooseFile = async (file: File | undefined) => {
     if (!file || lock.current) return;
-    setWebSearchOpen(false);
     lock.current = true; setBusy(true); clearMessages();
     previewGeneration.current++;
     preview.current?.pause();
@@ -184,7 +180,6 @@ export default function SettingsPage() {
 
   const saveTrack = async () => {
     if (memberId === null || lock.current || (!chosen && !selected)) return;
-    setWebSearchOpen(false);
     lock.current = true; setBusy(true); clearMessages();
     previewGeneration.current++;
     preview.current?.pause();
@@ -217,7 +212,6 @@ export default function SettingsPage() {
 
   const deleteTrack = async () => {
     if (!selected || lock.current || !window.confirm("登録した立直音楽を削除しますか？")) return;
-    setWebSearchOpen(false);
     lock.current = true; setBusy(true); clearMessages();
     preview.current?.pause();
     try {
@@ -232,7 +226,6 @@ export default function SettingsPage() {
   const audition = () => {
     const player = preview.current;
     if (!player || !duration || start < 0 || start >= end || end > duration) return;
-    setWebSearchOpen(false);
     const generation = ++previewGeneration.current;
     setPreviewError("");
     try {
@@ -360,21 +353,20 @@ export default function SettingsPage() {
             <section ref={editor} className={card}>
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-lg font-bold break-all">{members.find(m => m.id === memberId)?.name}の立直音楽</h2>
-                <button className={button} disabled={busy} onClick={() => { preview.current?.pause(); setWebSearchOpen(false); setMemberId(null); setChosen(null); clearMessages(); }}>閉じる</button>
+                <button className={button} disabled={busy} onClick={() => { preview.current?.pause(); setMemberId(null); setChosen(null); clearMessages(); }}>閉じる</button>
               </div>
               <div className="space-y-2">
-                {webSearchOpen ? (
-                  <MusicWebSearch key={memberId} disabled={busy} onClose={() => setWebSearchOpen(false)}
-                    onPreview={stopPreview} />
-                ) : (
-                  <button type="button" disabled={busy} onClick={() => { stopPreview(); setWebSearchOpen(true); }}
-                    className="flex w-full items-center justify-center gap-3 rounded-xl border border-[#365c42] bg-[#222222] px-4 py-4 disabled:opacity-40">
-                    <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[#31543b] text-[#a7dfb8]">
-                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></svg>
-                    </span>
-                    <span className="text-left"><strong className="block">動画を探す</strong><span className="block text-xs text-gray-500">YouTube・Bilibili</span></span>
-                  </button>
-                )}
+                <a href={busy ? undefined : "tolmil://"} aria-disabled={busy}
+                  onClick={e => { if (busy) { e.preventDefault(); return; } stopPreview(); }}
+                  className="flex w-full items-center justify-center gap-3 rounded-xl border border-[#365c42] bg-[#222222] px-4 py-4 aria-disabled:opacity-40">
+                  <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[#31543b] text-[#a7dfb8]">↗</span>
+                  <strong>トルミルを開く</strong>
+                </a>
+                <div className="text-right text-xs">
+                  <a href="https://apps.apple.com/jp/app/id1577495806" target="_blank" rel="noopener noreferrer"
+                    onClick={e => { if (busy) { e.preventDefault(); return; } stopPreview(); }}
+                    className="text-[#a7dfb8] underline">開けない場合（App Store）</a>
+                </div>
                 <button type="button" className="flex w-full items-center justify-center gap-3 rounded-xl border border-[#528b65] bg-[#1e3828] px-4 py-4 text-[#d4efdb] disabled:opacity-40"
                   disabled={busy} onClick={() => fileInput.current?.click()}>
                   <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[#31543b] text-2xl text-[#a7dfb8]">♪</span>
