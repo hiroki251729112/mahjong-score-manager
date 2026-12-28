@@ -8,7 +8,7 @@ import styles from "./dice.module.css";
 import liveStyles from "./live.module.css";
 
 const ROLL_MS = 1800;
-const ZOOM_HOLD_MS = 2000;
+const ZOOM_HOLD_MS = 5000;
 const GUIDE_MS = 30_000;
 const SOUND_KEY = "mahjong-dice-sound";
 const GUIDE_KEY = "mahjong-dice-wall-guide";
@@ -174,6 +174,11 @@ export function useDiceRoller(contextKey = "setup") {
     try { localStorage.setItem(SOUND_KEY,next?"on":"off"); } catch { /* storage unavailable */ }
   };
 
+  const closeZoom = () => {
+    window.clearTimeout(zoomTimer.current);
+    setZoomed(false);
+  };
+
   const startRoll = () => {
     if (lock.current) return;
     setError("");
@@ -186,7 +191,7 @@ export function useDiceRoller(contextKey = "setup") {
     const reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const duration=reduced ? 300 : ROLL_MS;
     window.clearTimeout(zoomTimer.current);
-    setZoomed(!reduced);
+    setZoomed(true);
     setRoll({contextKey,id:++sequence.current,values,motion:[visualMotion(0),visualMotion(1)]});
     setRolling(true);
     stopSound();
@@ -195,7 +200,7 @@ export function useDiceRoller(contextKey = "setup") {
       lock.current=false;
       setRolling(false);
       // Keep the stopped dice enlarged briefly so the player can read them.
-      if (!reduced) zoomTimer.current = window.setTimeout(() => setZoomed(false), ZOOM_HOLD_MS);
+      zoomTimer.current = window.setTimeout(() => setZoomed(false), ZOOM_HOLD_MS);
       stopSound();
       // The opening guidance expires, not the dice result.
       setGuideDeadline(Date.now() + GUIDE_MS);
@@ -206,7 +211,7 @@ export function useDiceRoller(contextKey = "setup") {
   // The timestamp also prevents stale highlighting after the app was in the background.
   const currentRoll = roll?.contextKey === contextKey ? roll : null;
   const guideVisible = !!currentRoll && !rolling && guideDeadline > Date.now();
-  return { sound, guide, guideVisible, roll: currentRoll, rolling, zoomed: !!currentRoll && zoomed, error, toggleSound, toggleGuide, startRoll };
+  return { sound, guide, guideVisible, roll: currentRoll, rolling, zoomed: !!currentRoll && zoomed, error, toggleSound, toggleGuide, startRoll, closeZoom };
 }
 
 type DiceController = ReturnType<typeof useDiceRoller>;
@@ -284,7 +289,7 @@ export function DiceRoller({ controller, compact = false, onClose, openingGuide,
   controller: DiceController; compact?: boolean; onClose?: () => void;
   openingGuide?: OpeningGuide | null; fourPlayer?: boolean; inHand?: boolean;
 }) {
-  const { sound, guide, guideVisible, roll, rolling, zoomed, error, startRoll, toggleSound, toggleGuide } = controller;
+  const { sound, guide, guideVisible, roll, rolling, zoomed, error, startRoll, toggleSound, toggleGuide, closeZoom } = controller;
   const status = rollDescription(controller);
   const open = guide && guideVisible && !rolling ? openingGuide?.opening : undefined;
   if (compact) return <div className={styles.compact} data-dice-zoom={zoomed ? "true" : undefined}>
@@ -293,7 +298,17 @@ export function DiceRoller({ controller, compact = false, onClose, openingGuide,
         aria-label="中央のサイコロを振る" aria-describedby="live-dice-status">
         <Chamber controller={controller}/>
       </button>
-      <span id="live-dice-status" className={`${styles.compactStatus} ${error ? styles.error : ""}`} role="status" aria-live="polite">{error ? "再試行してください" : status}</span>
+      {zoomed && !rolling && <button type="button" className={styles.closeZoom}
+        onClick={closeZoom} aria-label="拡大表示を閉じる">×</button>}
+      <span id="live-dice-status" className={`${styles.compactStatus} ${error ? styles.error : ""}`}
+        role="status" aria-live="polite" aria-atomic="true">
+        {!error && !rolling && roll ? (
+          <span className={styles.compactEquation}>
+            <span>{roll.values[0]} + {roll.values[1]} = </span>
+            <strong className={styles.compactTotal}>{roll.values[0] + roll.values[1]}</strong>
+          </span>
+        ) : error ? "再試行してください" : status}
+      </span>
     </div>
   </div>;
   return <section className={styles.panel}>

@@ -736,21 +736,16 @@
 .centerWithDice > .centerRound,
 .centerWithDice > .centerCaption,
 .centerWithDice > .roundEnd { transition: opacity 300ms ease; }
-.boardWithDice:has([data-dice-zoom="true"])::after { opacity: .36; }
+.boardWithDice:has([data-dice-zoom="true"])::after { opacity: .48; }
 .boardWithDice:has([data-dice-zoom="true"]) .centerWithDice > .centerRound,
 .boardWithDice:has([data-dice-zoom="true"]) .centerWithDice > .centerCaption,
-.boardWithDice:has([data-dice-zoom="true"]) .centerWithDice > .roundEnd { opacity: .38; }
+.boardWithDice:has([data-dice-zoom="true"]) .centerWithDice > .roundEnd { opacity: .25; }
 .boardWithDice:has([data-dice-zoom="true"]) .openingSeat { z-index: 3; }
 @media (prefers-reduced-motion: reduce) {
   .boardWithDice::after,
   .centerWithDice > .centerRound,
   .centerWithDice > .centerCaption,
   .centerWithDice > .roundEnd { transition: none; }
-  .boardWithDice:has([data-dice-zoom="true"])::after,
-  .boardWithDice::after { opacity: 0; }
-  .boardWithDice:has([data-dice-zoom="true"]) .centerWithDice > .centerRound,
-  .boardWithDice:has([data-dice-zoom="true"]) .centerWithDice > .centerCaption,
-  .boardWithDice:has([data-dice-zoom="true"]) .centerWithDice > .roundEnd { opacity: 1; }
 }
 
 /* A compact, grouped menu rather than a full sheet of identical buttons. */

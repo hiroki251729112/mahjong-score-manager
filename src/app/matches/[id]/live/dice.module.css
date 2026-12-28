@@ -171,7 +171,7 @@
 }
 .status { text-align: center; color: #b5c5b8; font-size: 13px; }
 .equation { display: flex; align-items: baseline; gap: 12px; font-size: 25px; font-weight: 750; color: #f5ebca; }
-.equation strong { font-size: 40px; line-height: 1.2; color: #9ae3af; }
+.equation strong { font-size: 48px; font-weight: 900; line-height: 1.1; color: #ffe0a4; }
 .operator { color: #9aaaa0; font-size: 19px; }
 .rollButton {
   width: 100%; min-height: 46px; border-radius: 11px; background: #267344;
@@ -192,7 +192,7 @@
 /* A circular covered dice cup, mounted in a compact metal centre plate. */
 .mechanism { padding: 10px; background: radial-gradient(ellipse, #234433, #14241c 82%); }
 .chamberButton {
-  width: 194px;
+  width: 216px;
   padding: 4px;
   border-radius: 23%;
   border: 1px solid #7f8983;
@@ -222,7 +222,7 @@
   height: auto;
   width: 100%;
   aspect-ratio: 1;
-  --die-size: 35px;
+  --die-size: 39px;
   border: 1px solid #111b15;
   border-radius: 50%;
   background: radial-gradient(ellipse at 50% 60%,#3a5940,#28432f 55%,#182d21 87%,#101d15);
@@ -249,7 +249,28 @@
 .compact .chamberButton { width: 18cqw; padding: .45cqw; border-radius: 23%; }
 .compact .chamber { border-radius: 50%; padding: 3%; border-width: .5px; }
 .compact .stage { height: auto; --die-size: 3.2cqw; border-radius: 50%; }
-.compactStatus { font-size: 2.4cqw; }
+.compactStatus {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 5cqw;
+  font-size: 2.4cqw;
+}
+.compactEquation {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: .65cqw;
+  font-size: 2.8cqw;
+  font-weight: 700;
+  line-height: 1;
+}
+.compactTotal {
+  font-size: 5cqw;
+  font-weight: 900;
+  line-height: 1;
+  color: #ffe0a4;
+}
 
 .controls { justify-content: space-between; gap: 4px; flex-wrap: wrap; }
 .soundButton { margin-left: auto; }
@@ -342,7 +363,7 @@
   position: relative;
   display: grid;
   width: max-content;
-  min-width: 19cqw;
+  min-width: 20cqw;
   justify-items: center;
   gap: .35cqw;
   transform-origin: center;
@@ -362,10 +383,29 @@
   transition: opacity 300ms ease;
   pointer-events: none;
 }
-.compact[data-dice-zoom="true"] .compactLens { transform: scale(1.7); }
+.compact[data-dice-zoom="true"] .compactLens { transform: scale(3.2); }
+.closeZoom {
+  position: absolute;
+  top: -.65cqw;
+  right: -.65cqw;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 4.5cqw;
+  height: 4.5cqw;
+  min-width: 0;
+  padding: 0;
+  border: 1px solid #a6c1ae;
+  border-radius: 50%;
+  background: #172b20;
+  color: #edf5ed;
+  font-size: 3.4cqw;
+  font-weight: 700;
+  line-height: 1;
+  touch-action: manipulation;
+}
+.closeZoom:focus-visible { outline: 1px solid #f3e9c5; outline-offset: 1px; }
 .compact[data-dice-zoom="true"] .compactLens::before { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   .compactLens, .compactLens::before { transition: none; }
-  .compact[data-dice-zoom="true"] .compactLens { transform: none; }
-  .compact[data-dice-zoom="true"] .compactLens::before { opacity: 0; }
 }
