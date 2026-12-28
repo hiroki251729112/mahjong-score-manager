@@ -6,15 +6,17 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import {
   DEFAULT_MUSIC, MAX_MUSIC_BYTES, audioDuration, deleteMusicTrack, downloadMusic, loadMusicSettings,
-  loadMusicTracks, musicTime, replaceMusic, saveMusicSettings, updateMusicTrack, validateMP3,
+  loadMusicTracks, musicTime, replaceMusic, saveMusicSettings, updateMusicTrack,
 } from "@/lib/riichi-music";
 import type { MusicSettings, MusicTrack } from "@/lib/riichi-music";
+import { MAX_VIDEO_BYTES, musicEnd, prepareMusicImport, trimLargeMusic, validateMusicRange } from "@/lib/music-media";
+import type { LocalMusic } from "@/lib/music-media";
 import { MusicVolume } from "@/lib/music-volume";
 import { MusicSettingsAutosave } from "@/lib/music-settings-autosave";
 import type { SaveStatus } from "@/lib/music-settings-autosave";
 
 type Member = { id: number; name: string };
-type ChosenFile = { file: File; duration: number };
+type ChosenFile = LocalMusic & { duration: number };
 const card = "space-y-4 rounded-2xl border border-[#365c42] bg-[#141414] p-4";
 const button = "rounded-xl border border-[#365c42] px-4 py-3 text-sm font-semibold disabled:opacity-40";
 const primary = "rounded-xl bg-[#267344] px-4 py-3 font-semibold text-white disabled:opacity-40";
@@ -41,6 +43,9 @@ export default function SettingsPage() {
   const [chosen, setChosen] = useState<ChosenFile | null>(null);
   const [title, setTitle] = useState("");
   const [start, setStart] = useState(0);
+  const [end, setEnd] = useState(0);
+  const [workStatus, setWorkStatus] = useState("");
+  const [progress, setProgress] = useState<number | null>(null);
   const duration = chosen?.duration ?? selected?.duration_seconds ?? 0;
   const [previewUrl, setPreviewUrl] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -51,6 +56,7 @@ export default function SettingsPage() {
   const [previewPlaying, setPreviewPlaying] = useState(false);
   const [previewTime, setPreviewTime] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
+  const videoInput = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLElement>(null);
   useEffect(() => {
     if (memberId !== null) editor.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -149,41 +155,62 @@ export default function SettingsPage() {
     preview.current?.pause();
     const track = tracks.find(t => t.member_id === id);
     setMemberId(id); setChosen(null); setTitle(track?.title ?? ""); setStart(track?.start_seconds ?? 0);
+    setEnd(track ? musicEnd(track) : 0);
     if (fileInput.current) fileInput.current.value = "";
+    if (videoInput.current) videoInput.current.value = "";
     clearMessages();
   };
 
   const chooseFile = async (file: File | undefined) => {
     if (!file || lock.current) return;
     lock.current = true; setBusy(true); clearMessages();
+    previewGeneration.current++;
     preview.current?.pause();
+    setWorkStatus("音声を準備中…"); setProgress(null);
     try {
-      validateMP3(file);
-      const length = await audioDuration(file);
-      setChosen({ file, duration: length });
-      setTitle(file.name.replace(/\.mp3$/i, "").slice(0, 200));
-      setStart(0);
+      const imported = await prepareMusicImport(file, setProgress);
+      const length = await audioDuration(imported.file);
+      setChosen({ ...imported, duration: length });
+      setTitle(file.name.replace(/\.[^.]+$/, "").slice(0, 200));
+      setStart(0); setEnd(length);
     } catch (e) { setErr(errorText(e)); }
-    finally { if (fileInput.current) fileInput.current.value = ""; lock.current = false; setBusy(false); }
+    finally {
+      if (fileInput.current) fileInput.current.value = "";
+      if (videoInput.current) videoInput.current.value = "";
+      lock.current = false; setBusy(false); setWorkStatus(""); setProgress(null);
+    }
   };
 
   const saveTrack = async () => {
     if (memberId === null || lock.current || (!chosen && !selected)) return;
     lock.current = true; setBusy(true); clearMessages();
+    previewGeneration.current++;
     preview.current?.pause();
+    setWorkStatus("曲を保存中…"); setProgress(null);
     try {
+      validateMusicRange(start, end, duration);
       let track: MusicTrack, warning = "";
+      let trimmed = false;
       if (chosen) {
-        ({ track, warning } = await replaceMusic(userId, memberId, selected, chosen.file, title, chosen.duration, start));
+        let file = chosen.file, length = chosen.duration, from = start, to = end;
+        if (file.size > MAX_MUSIC_BYTES) {
+          setWorkStatus("指定した範囲を切り出し中…");
+          file = await trimLargeMusic(file, start, end, length, setProgress);
+          length = await audioDuration(file);
+          from = 0; to = length;
+          trimmed = true;
+          setWorkStatus("曲を保存中…"); setProgress(null);
+        }
+        ({ track, warning } = await replaceMusic(userId, memberId, selected, file, title, length, from, to));
       } else {
-        track = await updateMusicTrack(selected!, title, start);
+        track = await updateMusicTrack(selected!, title, start, end);
       }
       setTracks(previous => [...previous.filter(t => t.member_id !== memberId), track]);
       setChosen(null);
-      setTitle(track.title); setStart(track.start_seconds);
-      setNotice("曲を保存しました。" + (warning ? " " + warning : ""));
+      setTitle(track.title); setStart(track.start_seconds); setEnd(musicEnd(track));
+      setNotice((trimmed ? "指定範囲だけ切り出して保存しました。" : "曲を保存しました。") + (warning ? " " + warning : ""));
     } catch (e) { setErr(errorText(e)); }
-    finally { lock.current = false; setBusy(false); }
+    finally { lock.current = false; setBusy(false); setWorkStatus(""); setProgress(null); }
   };
 
   const deleteTrack = async () => {
@@ -193,7 +220,7 @@ export default function SettingsPage() {
     try {
       const warning = await deleteMusicTrack(selected);
       setTracks(previous => previous.filter(t => t.member_id !== selected.member_id));
-      setChosen(null); setTitle(""); setStart(0);
+      setChosen(null); setTitle(""); setStart(0); setEnd(0);
       setNotice("曲を削除しました。" + (warning ? " " + warning : ""));
     } catch (e) { setErr(errorText(e)); }
     finally { lock.current = false; setBusy(false); }
@@ -201,7 +228,7 @@ export default function SettingsPage() {
 
   const audition = () => {
     const player = preview.current;
-    if (!player || !duration || start < 0 || start >= duration) return;
+    if (!player || !duration || start < 0 || start >= end || end > duration) return;
     const generation = ++previewGeneration.current;
     setPreviewError("");
     try {
@@ -209,6 +236,7 @@ export default function SettingsPage() {
       const volume = previewVolume.current;
       volume.setVolume(saveQueue.current?.value.volume ?? settings.volume);
       player.currentTime = start;
+      setPreviewTime(start);
       const ready = volume.activate();
       const playback = player.play();
       setPreviewPlaying(true);
@@ -228,6 +256,26 @@ export default function SettingsPage() {
     previewGeneration.current++;
     preview.current?.pause();
     setPreviewPlaying(false);
+  };
+
+  // Keep at least one second between handles when possible. Short clips
+  // can still be imported, and full-length legacy endpoints are preserved.
+  const minGap = Math.min(1, duration);
+  const startMax = Math.max(0, end - minGap);
+  const endMin = Math.min(duration, start + minGap);
+  const rangeValid = duration > 0 && start >= 0 && start < end && end <= duration;
+  const setRangeStart = (value: number) => {
+    stopPreview();
+    const next = Math.max(0, Math.min(startMax, Number.isFinite(value) ? value : 0));
+    setStart(next); setPreviewTime(next);
+  };
+  const setRangeEnd = (value: number) => {
+    stopPreview();
+    const next = Math.max(endMin, Math.min(duration, Number.isFinite(value) ? value : duration));
+    setEnd(next); setPreviewTime(Math.min(previewTime, next));
+  };
+  const resetRange = () => {
+    stopPreview(); setStart(0); setEnd(duration); setPreviewTime(0);
   };
 
   const volumeControl = () => (
@@ -310,43 +358,98 @@ export default function SettingsPage() {
                 <h2 className="text-lg font-bold break-all">{members.find(m => m.id === memberId)?.name}の立直音楽</h2>
                 <button className={button} disabled={busy} onClick={() => { preview.current?.pause(); setMemberId(null); setChosen(null); clearMessages(); }}>閉じる</button>
               </div>
-              <label className="block space-y-2">
-                <span className="text-sm font-semibold">MP3ファイル（1曲10MBまで）</span>
-                <input ref={fileInput} type="file" accept=".mp3,audio/mpeg" disabled={busy} className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-[#267344] file:px-3 file:py-3 file:font-semibold file:text-white"
-                  onChange={e => void chooseFile(e.target.files?.[0])} />
-              </label>
-              {chosen && <p className="break-all text-sm text-[#a7dfb8]">{chosen.file.name} · {(chosen.file.size / (1024 * 1024)).toFixed(2)}MB</p>}
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" className="flex min-h-24 flex-col items-center justify-center gap-1 rounded-xl border border-[#528b65] bg-[#1e3828] p-3 text-[#d4efdb] disabled:opacity-40"
+                    disabled={busy} onClick={() => videoInput.current?.click()}>
+                    <span aria-hidden="true" className="grid h-7 w-9 place-items-center rounded-md border border-[#8fc79d] text-lg leading-none">▶</span>
+                    <strong className="text-sm">動画から登録</strong>
+                    <span className="text-xs text-[#a7dfb8]">写真・動画ライブラリ</span>
+                  </button>
+                  <button type="button" className="flex min-h-24 flex-col items-center justify-center gap-1 rounded-xl border border-[#365c42] bg-[#222222] p-3 disabled:opacity-40"
+                    disabled={busy} onClick={() => fileInput.current?.click()}>
+                    <span aria-hidden="true" className="text-2xl text-[#a7dfb8]">♪</span>
+                    <strong className="text-sm">ファイルから登録</strong>
+                    <span className="text-xs text-gray-500">音楽・動画</span>
+                  </button>
+                </div>
+                <input ref={videoInput} type="file" accept="video/*,.mp4,.mov,.m4v,.webm" className="sr-only" tabIndex={-1}
+                  aria-label="動画を選択" disabled={busy} onChange={e => void chooseFile(e.target.files?.[0])} />
+                <input ref={fileInput} type="file" accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.mp4,.mov,.m4v,.webm" className="sr-only" tabIndex={-1}
+                  aria-label="音楽・動画ファイルを選択" disabled={busy} onChange={e => void chooseFile(e.target.files?.[0])} />
+                <p className="text-xs leading-relaxed text-gray-500">MP4・MOVなどから音声を抽出します。MP3・M4A・WAV・AACも直接選択できます。動画は最大{MAX_VIDEO_BYTES / (1024 * 1024)}MB、保存する音声は最大10MB。</p>
+              </div>
+              {busy && workStatus && <div className="space-y-2 rounded-xl border border-[#365c42] bg-[#191f1b] p-3" role="status" aria-live="polite">
+                <div className="flex items-center justify-between gap-2 text-sm text-[#a7dfb8]"><span>{workStatus}</span>{progress !== null && <strong>{progress}%</strong>}</div>
+                {progress !== null && <progress className="h-2 w-full accent-[#86c99d]" value={progress} max={100} />}
+              </div>}
+              {chosen && <div className="rounded-xl border border-[#365c42] bg-[#191f1b] p-3">
+                <p className="break-all text-sm font-semibold text-[#a7dfb8]">{chosen.sourceName}</p>
+                <p className="mt-1 text-xs text-gray-500">{chosen.extracted ? "音声抽出済み · " : ""}{chosen.file.name.split(".").pop()?.toUpperCase()} · {(chosen.file.size / (1024 * 1024)).toFixed(2)}MB · {musicTime(chosen.duration)}</p>
+                {chosen.file.size > MAX_MUSIC_BYTES && <p className="mt-2 text-xs text-[#fbbf24]">10MBを超えているため、再生範囲を短くしてください。保存時に指定範囲だけ切り出します。</p>}
+              </div>}
+              {(notice || err) && <p role={err ? "alert" : "status"} className={`rounded-xl border p-3 text-sm ${err ? "border-[#6a353b] text-[#fb7185]" : "border-[#365c42] text-[#a7dfb8]"}`}>{err || notice}</p>}
               {(chosen || selected) && (
                 <>
                   <label className="block space-y-2">
                     <span className="text-sm font-semibold">曲名</span>
                     <input className={field} value={title} maxLength={200} disabled={busy} onChange={e => setTitle(e.target.value)} />
                   </label>
-                  <label className="block space-y-2">
-                    <span className="flex justify-between text-sm font-semibold">再生開始位置 <strong>{musicTime(start)} / {musicTime(duration)}</strong></span>
-                    <input className="w-full accent-[#86c99d]" type="range" min={0}
-                      max={Math.max(0, Math.floor(duration - 0.001))} step={1} value={start} disabled={busy}
-                      onChange={e => setStart(Number(e.target.value))} />
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <label className="flex items-center gap-2 text-sm">開始秒数
-                      <input type="number" min={0} max={Math.max(0, Math.floor(duration - 0.001))} step={1}
-                        className="w-24 rounded-lg border border-[#365c42] p-2 tabular-nums"
-                        disabled={busy} value={start} onChange={e => setStart(Math.min(Math.max(0, Math.floor(duration - 0.001)), Math.max(0, Math.floor(Number(e.target.value) || 0))))} />
+                  <div className="space-y-4 rounded-xl border border-[#365c42] bg-[#191f1b] p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <strong className="text-sm">再生範囲</strong>
+                      <button type="button" disabled={busy} className="text-xs text-[#a7dfb8] underline disabled:opacity-40" onClick={resetRange}>全体に戻す</button>
+                    </div>
+                    <div>
+                      <div className="relative h-5 overflow-hidden rounded-full bg-[#303930]" aria-hidden="true">
+                        <div className="absolute inset-y-0 rounded-md bg-[#508b65]" style={{ left: `${duration ? 100 * start / duration : 0}%`, width: `${duration ? 100 * Math.max(0, end - start) / duration : 0}%` }} />
+                        {previewPlaying && <div className="absolute inset-y-0 w-0.5 bg-white" style={{left: `${duration ? Math.min(100, 100 * previewTime / duration) : 0}%`}} />}
+                      </div>
+                      <div className="mt-1 flex justify-between text-xs tabular-nums text-gray-500"><span>0:00</span><span>{musicTime(duration)}</span></div>
+                    </div>
+                    <label className="block space-y-2">
+                      <span className="flex justify-between text-sm">開始位置 <strong className="tabular-nums text-[#a7dfb8]">{musicTime(start)}</strong></span>
+                      <input className="w-full accent-[#86c99d]" type="range" min={0} max={Math.max(0, startMax)} step="any" value={start} disabled={busy || startMax <= 0}
+                        onChange={e => setRangeStart(Number(e.target.value))} />
                     </label>
+                    <label className="block space-y-2">
+                      <span className="flex justify-between text-sm">終了位置 <strong className="tabular-nums text-[#a7dfb8]">{musicTime(end)}</strong></span>
+                      <input className="w-full accent-[#86c99d]" type="range" min={endMin} max={duration} step="any" value={end} disabled={busy || duration <= endMin}
+                        onChange={e => setRangeEnd(Number(e.target.value))} />
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="block text-xs text-gray-500">開始秒数
+                        <input type="number" inputMode="decimal" min={0} max={startMax} step={0.1}
+                          className="mt-1 w-full rounded-lg border border-[#365c42] p-2 tabular-nums text-white"
+                          disabled={busy} value={Number(start.toFixed(1))} onChange={e => setRangeStart(Number(e.target.value))} />
+                      </label>
+                      <label className="block text-xs text-gray-500">終了秒数
+                        <input type="number" inputMode="decimal" min={endMin} max={duration} step={0.1}
+                          className="mt-1 w-full rounded-lg border border-[#365c42] p-2 tabular-nums text-white"
+                          disabled={busy} value={Number(end.toFixed(1))} onChange={e => setRangeEnd(Number(e.target.value))} />
+                      </label>
+                    </div>
+                    <p className="text-center text-sm text-[#a7dfb8]">再生時間 <strong className="tabular-nums">{musicTime(Math.max(0, end - start))}</strong></p>
                   </div>
                   {previewLoading && <p className="text-sm text-gray-500">音楽を読み込み中…</p>}
                   {previewUrl && <>
                     <audio key={previewUrl} ref={preview} src={previewUrl} preload="metadata"
-                      onTimeUpdate={e => setPreviewTime(e.currentTarget.currentTime)}
+                      onTimeUpdate={e => {
+                        const player = e.currentTarget;
+                        if (!player.paused && end < duration && player.currentTime >= end) {
+                          player.pause();
+                          player.currentTime = end;
+                        }
+                        setPreviewTime(Math.min(player.currentTime, end));
+                      }}
                       onEnded={() => setPreviewPlaying(false)}
                       onPause={() => setPreviewPlaying(false)}
                       onError={() => { setPreviewPlaying(false); setPreviewError("曲を再生できませんでした。"); }} />
                     <div className="space-y-3 rounded-xl border border-[#365c42] bg-[#191f1b] p-3">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs text-gray-500">試聴 {musicTime(previewTime)} / {musicTime(duration)}</span>
-                        <button className={button} disabled={busy} type="button" onClick={previewPlaying ? stopPreview : audition}>
-                          {previewPlaying ? "停止" : "指定位置から試聴"}
+                        <button className={button} disabled={busy || !rangeValid} type="button" onClick={previewPlaying ? stopPreview : audition}>
+                          {previewPlaying ? "停止" : "再生範囲を試聴"}
                         </button>
                       </div>
                       <div className="h-1.5 overflow-hidden rounded-full bg-[#333333]" aria-hidden="true">
@@ -356,17 +459,16 @@ export default function SettingsPage() {
                     </div>
                   </>}
                   {previewError && <p role="alert" className="text-sm text-[#fb7185]">{previewError}</p>}
-                  <button type="button" className={`${primary} w-full`} disabled={busy || !title.trim() || start >= duration}
+                  <button type="button" className={`${primary} w-full`} disabled={busy || !title.trim() || !rangeValid}
                     onClick={saveTrack}>{busy ? "処理中…" : "曲を保存"}</button>
                   {chosen && <button className={`${button} w-full`} disabled={busy} onClick={() => {
-                    setChosen(null); setTitle(selected?.title ?? ""); setStart(selected?.start_seconds ?? 0);
+                    stopPreview(); setChosen(null); setTitle(selected?.title ?? ""); setStart(selected?.start_seconds ?? 0); setEnd(selected ? musicEnd(selected) : 0); clearMessages();
                   }}>ファイル選択を取り消す</button>}
                   {selected && !chosen && <button type="button" className={`${button} w-full text-[#fb7185]`} onClick={deleteTrack} disabled={busy}>登録曲を削除</button>}
                 </>
               )}
             </section>
           )}
-          {(notice || err) && <p role={err ? "alert" : "status"} className={`rounded-xl border p-3 text-sm ${err ? "border-[#6a353b] text-[#fb7185]" : "border-[#365c42] text-[#a7dfb8]"}`}>{err || notice}</p>}
           <p className="text-xs text-gray-500">使用・保存する権利のある音源を登録してください。最大{MAX_MUSIC_BYTES / (1024 * 1024)}MB／曲。</p>
         </>
       )}

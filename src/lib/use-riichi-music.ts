@@ -30,6 +30,7 @@ export function useRiichiMusic(memberIds: number[], riichi: number[], active: bo
     if (player) {
       player.onended = null;
       player.onerror = null;
+      player.ontimeupdate = null;
       player.pause();
       player.removeAttribute("src");
       player.load();
@@ -101,6 +102,7 @@ export function useRiichiMusic(memberIds: number[], riichi: number[], active: bo
       updateBlocked(true);
     };
     const start = () => {
+      if (token.current !== generation) return;
       try {
         player.currentTime = track.start_seconds;
         const ready = volume.activate();
@@ -114,6 +116,14 @@ export function useRiichiMusic(memberIds: number[], riichi: number[], active: bo
     };
     player.onended = start;
     player.onerror = failed;
+    // A user-selected range repeats until the hand ends, as the former
+    // start-to-end loop did. Legacy tracks with null end still use ended.
+    player.ontimeupdate = () => {
+      if (token.current !== generation || player.paused || track.end_seconds == null
+        || player.currentTime < track.end_seconds) return;
+      try { player.currentTime = track.start_seconds; }
+      catch { failed(); }
+    };
     if (!unchanged) {
       player.pause();
       player.src = track.url;

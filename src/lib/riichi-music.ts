@@ -1,11 +1,12 @@
 import { supabase } from "@/lib/supabase";
+import { MAX_MUSIC_BYTES, MUSIC_FILENAME_PATTERN, musicFileFormat, validateMusicFile, validateMusicRange } from "@/lib/music-media";
+export { MAX_MUSIC_BYTES } from "@/lib/music-media";
 
 export const MUSIC_BUCKET = "riichi-music";
-export const MAX_MUSIC_BYTES = 10 * 1024 * 1024;
 export type MusicSettings = { enabled: boolean; volume: number; priority: "first" | "latest" };
 export type MusicTrack = {
   member_id: number; user_id: string; object_path: string; title: string;
-  size_bytes: number; duration_seconds: number; start_seconds: number;
+  size_bytes: number; duration_seconds: number; start_seconds: number; end_seconds: number | null;
 };
 export const DEFAULT_MUSIC: MusicSettings = { enabled: false, volume: 50, priority: "latest" };
 const tracksTable = "riichi_music_tracks";
@@ -64,11 +65,6 @@ export async function downloadMusic(track: MusicTrack): Promise<Blob> {
   try { return await request; } finally { downloads.delete(path); }
 }
 
-export function validateMP3(file: File) {
-  if (!/\.mp3$/i.test(file.name)) throw new Error("MP3ファイルを選択してください。");
-  if (!file.size || file.size > MAX_MUSIC_BYTES) throw new Error("1曲10MB以下のMP3を選択してください。");
-}
-
 export function audioDuration(file: Blob): Promise<number> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -80,7 +76,7 @@ export function audioDuration(file: Blob): Promise<number> {
       audio.removeAttribute("src"); audio.load();
       URL.revokeObjectURL(url);
       if (value && Number.isFinite(value) && value <= 86400) resolve(value);
-      else reject(new Error("MP3の再生時間を取得できません。別のファイルを選んでください。"));
+      else reject(new Error("音声の再生時間を取得できません。別のファイルを選んでください。"));
     };
     const timer = window.setTimeout(() => finish(), 15000);
     audio.preload = "metadata";
@@ -90,9 +86,6 @@ export function audioDuration(file: Blob): Promise<number> {
   });
 }
 
-function checkStart(start: number, duration: number) {
-  if (!Number.isFinite(start) || start < 0 || start >= duration) throw new Error("再生開始位置は曲の長さより短くしてください。");
-}
 async function removeObject(path: string) {
   forget(path);
   const { error } = await supabase.storage.from(MUSIC_BUCKET).remove([path]);
@@ -106,12 +99,13 @@ async function currentTrack(userId: string, memberId: number) {
 }
 
 export async function replaceMusic(userId: string, memberId: number, previous: MusicTrack | null,
-  file: File, title: string, duration: number, start: number): Promise<{ track: MusicTrack; warning: string }> {
-  validateMP3(file); checkStart(start, duration);
-  const path = `${userId}/${memberId}/${crypto.randomUUID()}.mp3`;
+  file: File, title: string, duration: number, start: number, end: number): Promise<{ track: MusicTrack; warning: string }> {
+  validateMusicFile(file); validateMusicRange(start, end, duration);
+  const format = musicFileFormat(file.name)!;
+  const path = `${userId}/${memberId}/${crypto.randomUUID()}.${format.extension}`;
   const track: MusicTrack = { member_id: memberId, user_id: userId, object_path: path,
-    title: title.trim().slice(0, 200) || "立直音楽", size_bytes: file.size, duration_seconds: duration, start_seconds: start };
-  const upload = await supabase.storage.from(MUSIC_BUCKET).upload(path, file, { contentType: "audio/mpeg", upsert: false });
+    title: title.trim().slice(0, 200) || "立直音楽", size_bytes: file.size, duration_seconds: duration, start_seconds: start, end_seconds: end >= duration ? null : end };
+  const upload = await supabase.storage.from(MUSIC_BUCKET).upload(path, file, { contentType: format.mime, upsert: false });
   if (upload.error) {
     await removeObject(path).catch(() => "");
     throw upload.error;
@@ -134,9 +128,9 @@ export async function replaceMusic(userId: string, memberId: number, previous: M
   return { track, warning };
 }
 
-export async function updateMusicTrack(track: MusicTrack, title: string, start: number) {
-  checkStart(start, track.duration_seconds);
-  const updated = { title: title.trim().slice(0, 200) || track.title, start_seconds: start };
+export async function updateMusicTrack(track: MusicTrack, title: string, start: number, end: number) {
+  validateMusicRange(start, end, track.duration_seconds);
+  const updated = { title: title.trim().slice(0, 200) || track.title, start_seconds: start, end_seconds: end >= track.duration_seconds ? null : end };
   const { data, error } = await supabase.from(tracksTable).update(updated)
     .eq("user_id", track.user_id).eq("member_id", track.member_id).eq("object_path", track.object_path).select("*").maybeSingle();
   if (error || !data) throw new Error("曲の設定を更新できませんでした。画面を再読み込みしてください。");
@@ -154,7 +148,7 @@ export async function cleanupDeletedMemberMusic(userId: string, memberId: number
   const folder = `${userId}/${memberId}`;
   const { data, error } = await supabase.storage.from(MUSIC_BUCKET).list(folder, { limit: 100 });
   if (error) return;
-  const paths = (data ?? []).filter(item => /^[0-9a-f-]{36}\.mp3$/.test(item.name)).map(item => folder + "/" + item.name);
+  const paths = (data ?? []).filter(item => MUSIC_FILENAME_PATTERN.test(item.name)).map(item => folder + "/" + item.name);
   if (paths.length) {
     const result = await supabase.storage.from(MUSIC_BUCKET).remove(paths);
     if (result.error) throw result.error;
