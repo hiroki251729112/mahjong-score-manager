@@ -383,6 +383,7 @@
   transition: opacity 300ms ease;
   pointer-events: none;
 }
+.compact[data-dice-zoom="true"] { position: relative; z-index: 2; }
 .compact[data-dice-zoom="true"] .compactLens { transform: scale(3.2); }
 .closeZoom {
   position: absolute;

@@ -716,7 +716,7 @@
 }
 
 /* A temporary gold outline identifies only the opening wall's owner. */
-.openingSeat::after { border: 2px solid #ffdc91; box-shadow: 0 0 0 2px #e4b45444, 0 0 9px #ffd28b55; }
+.openingSeat::after { border: 3px solid #ffdc91; box-shadow: 0 0 0 2px #e4b45444, 0 0 12px #ffd28b70; }
 .openingBadge { background: #edc779; border-color: #ffdda0; color: #2c2517; }
 
 /* Brief dice focus: dim the felt and score cards, not the opening-wall marker.
@@ -739,8 +739,83 @@
 .boardWithDice:has([data-dice-zoom="true"])::after { opacity: .48; }
 .boardWithDice:has([data-dice-zoom="true"]) .centerWithDice > .centerRound,
 .boardWithDice:has([data-dice-zoom="true"]) .centerWithDice > .centerCaption,
-.boardWithDice:has([data-dice-zoom="true"]) .centerWithDice > .roundEnd { opacity: .25; }
+.boardWithDice:has([data-dice-zoom="true"]) .centerWithDice > .roundEnd { opacity: 0; pointer-events: none; }
 .boardWithDice:has([data-dice-zoom="true"]) .openingSeat { z-index: 3; }
+.boardWithDice:has([data-dice-zoom="true"]) .openingBadge { visibility: hidden; }
+
+/* Opening wall: an independent outer rail stays visible even when the enlarged
+   dice cover the score cards. The upright badge appears only during zoom. */
+.openingEdge {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+.openingEdge::before {
+  content: "";
+  position: absolute;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #c99132, #fff2b4 25%, #ffdf86 75%, #c99132);
+  box-shadow: 0 0 1.9cqw #ffd481, 0 0 .6cqw #fff1bc;
+}
+.openingEdge[data-position="top"]::before,
+.openingEdge[data-position="bottom"]::before {
+  left: 50%;
+  transform: translateX(-50%);
+  width: 48cqw;
+  height: 1.65cqw;
+}
+.openingEdge[data-position="top"]::before { top: .35cqw; }
+.openingEdge[data-position="bottom"]::before { bottom: .35cqw; }
+.openingEdge[data-position="left"]::before,
+.openingEdge[data-position="right"]::before {
+  top: 50%;
+  transform: translateY(-50%);
+  height: 48cqw;
+  width: 1.65cqw;
+  background: linear-gradient(180deg, #c99132, #fff2b4 25%, #ffdf86 75%, #c99132);
+}
+.openingEdge[data-position="left"]::before { left: .35cqw; }
+.openingEdge[data-position="right"]::before { right: .35cqw; }
+.openingEdgeBadge {
+  display: none;
+  position: absolute;
+  align-items: center;
+  justify-content: center;
+  gap: .6cqw;
+  padding: .7cqw;
+  color: #302310;
+  background: linear-gradient(155deg,#fff0c2,#ecc46d);
+  border: 1px solid #fff2cb;
+  border-radius: 2cqw;
+  box-shadow: 0 0 2cqw #ffce7555, 0 1px 4px #0009;
+  white-space: nowrap;
+  line-height: 1;
+}
+.boardWithDice:has([data-dice-zoom="true"]) .openingEdgeBadge { display: flex; }
+.openingEdgeBadge strong { font-size: 6cqw; font-weight: 900; }
+.openingEdgeBadge small { font-size: 2.9cqw; font-weight: 850; }
+.openingEdgeArrow { font-size: 6.5cqw; font-weight: 900; line-height: 1; }
+.openingEdge[data-position="left"] .openingEdgeBadge,
+.openingEdge[data-position="right"] .openingEdgeBadge {
+  top: 50%;
+  width: 11.7cqw;
+  min-height: 19cqw;
+  flex-direction: column;
+  transform: translateY(-50%);
+}
+.openingEdge[data-position="left"] .openingEdgeBadge { left: 1.4cqw; }
+.openingEdge[data-position="right"] .openingEdgeBadge { right: 1.4cqw; }
+.openingEdge[data-position="top"] .openingEdgeBadge,
+.openingEdge[data-position="bottom"] .openingEdgeBadge {
+  left: 50%;
+  min-width: 23cqw;
+  min-height: 9.5cqw;
+  transform: translateX(-50%);
+  gap: 1.5cqw;
+}
+.openingEdge[data-position="top"] .openingEdgeBadge { top: 1.4cqw; }
+.openingEdge[data-position="bottom"] .openingEdgeBadge { bottom: 1.4cqw; }
 @media (prefers-reduced-motion: reduce) {
   .boardWithDice::after,
   .centerWithDice > .centerRound,

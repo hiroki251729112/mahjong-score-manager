@@ -56,7 +56,6 @@ export default function SettingsPage() {
   const [previewPlaying, setPreviewPlaying] = useState(false);
   const [previewTime, setPreviewTime] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
-  const videoInput = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLElement>(null);
   useEffect(() => {
     if (memberId !== null) editor.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -157,7 +156,6 @@ export default function SettingsPage() {
     setMemberId(id); setChosen(null); setTitle(track?.title ?? ""); setStart(track?.start_seconds ?? 0);
     setEnd(track ? musicEnd(track) : 0);
     if (fileInput.current) fileInput.current.value = "";
-    if (videoInput.current) videoInput.current.value = "";
     clearMessages();
   };
 
@@ -176,7 +174,6 @@ export default function SettingsPage() {
     } catch (e) { setErr(errorText(e)); }
     finally {
       if (fileInput.current) fileInput.current.value = "";
-      if (videoInput.current) videoInput.current.value = "";
       lock.current = false; setBusy(false); setWorkStatus(""); setProgress(null);
     }
   };
@@ -359,25 +356,17 @@ export default function SettingsPage() {
                 <button className={button} disabled={busy} onClick={() => { preview.current?.pause(); setMemberId(null); setChosen(null); clearMessages(); }}>閉じる</button>
               </div>
               <div className="space-y-2">
-                <div className="grid grid-cols-2 gap-2">
-                  <button type="button" className="flex min-h-24 flex-col items-center justify-center gap-1 rounded-xl border border-[#528b65] bg-[#1e3828] p-3 text-[#d4efdb] disabled:opacity-40"
-                    disabled={busy} onClick={() => videoInput.current?.click()}>
-                    <span aria-hidden="true" className="grid h-7 w-9 place-items-center rounded-md border border-[#8fc79d] text-lg leading-none">▶</span>
-                    <strong className="text-sm">動画から登録</strong>
-                    <span className="text-xs text-[#a7dfb8]">写真・動画ライブラリ</span>
-                  </button>
-                  <button type="button" className="flex min-h-24 flex-col items-center justify-center gap-1 rounded-xl border border-[#365c42] bg-[#222222] p-3 disabled:opacity-40"
-                    disabled={busy} onClick={() => fileInput.current?.click()}>
-                    <span aria-hidden="true" className="text-2xl text-[#a7dfb8]">♪</span>
-                    <strong className="text-sm">ファイルから登録</strong>
-                    <span className="text-xs text-gray-500">音楽・動画</span>
-                  </button>
-                </div>
-                <input ref={videoInput} type="file" accept="video/*,.mp4,.mov,.m4v,.webm" className="sr-only" tabIndex={-1}
-                  aria-label="動画を選択" disabled={busy} onChange={e => void chooseFile(e.target.files?.[0])} />
+                <button type="button" className="flex w-full items-center justify-center gap-3 rounded-xl border border-[#528b65] bg-[#1e3828] px-4 py-4 text-[#d4efdb] disabled:opacity-40"
+                  disabled={busy} onClick={() => fileInput.current?.click()}>
+                  <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[#31543b] text-2xl text-[#a7dfb8]">♪</span>
+                  <span className="text-left">
+                    <strong className="block">音楽・動画を選択</strong>
+                    <span className="block text-xs text-[#a7dfb8]">写真ライブラリ・ファイル</span>
+                  </span>
+                </button>
                 <input ref={fileInput} type="file" accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.mp4,.mov,.m4v,.webm" className="sr-only" tabIndex={-1}
                   aria-label="音楽・動画ファイルを選択" disabled={busy} onChange={e => void chooseFile(e.target.files?.[0])} />
-                <p className="text-xs leading-relaxed text-gray-500">MP4・MOVなどから音声を抽出します。MP3・M4A・WAV・AACも直接選択できます。動画は最大{MAX_VIDEO_BYTES / (1024 * 1024)}MB、保存する音声は最大10MB。</p>
+                <p className="text-xs leading-relaxed text-gray-500">MP4・MOVなどの動画は音声のみを抽出。MP3・M4A・WAV・AACにも対応。動画は最大{MAX_VIDEO_BYTES / (1024 * 1024)}MB、保存音声は最大10MB。</p>
               </div>
               {busy && workStatus && <div className="space-y-2 rounded-xl border border-[#365c42] bg-[#191f1b] p-3" role="status" aria-live="polite">
                 <div className="flex items-center justify-between gap-2 text-sm text-[#a7dfb8]"><span>{workStatus}</span>{progress !== null && <strong>{progress}%</strong>}</div>

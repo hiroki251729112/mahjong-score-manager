@@ -22,6 +22,9 @@ type Props = {
 };
 
 const seats = [styles.seatEast, styles.seatSouth, styles.seatWest, styles.seatNorth];
+// These are the physical positions on the screen, not the changing seat winds.
+const edgePositions = ["bottom", "right", "top", "left"] as const;
+const edgeArrows = ["↓", "→", "↑", "←"] as const;
 const signed = (n: number) => n === 0 ? "±0" : `${n > 0 ? "+" : ""}${n.toLocaleString("ja-JP")}`;
 
 export function LiveTable({ draft, state, getName, roundChanges, mutationDisabled = false, onPlayer, onRiichi, onCall, onRoundEnd, dice, openingMemberId, draw }: Props) {
@@ -42,6 +45,9 @@ export function LiveTable({ draft, state, getName, roundChanges, mutationDisable
     };
   }, []);
   const comparing = !draw && referenceId !== null;
+  const openingIndex = !draw && !comparing && draft.order.length === 4 && openingMemberId !== undefined
+    ? draft.order.indexOf(openingMemberId) : -1;
+  const openingWind = openingIndex >= 0 ? seatWind(draft, state, draft.order[openingIndex]) : "";
   const stopComparison = (id: number) => setReferenceId((current) => current === id ? null : current);
 
   return (
@@ -78,7 +84,7 @@ export function LiveTable({ draft, state, getName, roundChanges, mutationDisable
               </div>
             </>
           );
-          const opening = !draw && !comparing && memberId === openingMemberId;
+          const opening = index === openingIndex;
           const seatClass = `${styles.seat} ${seats[index]} ${parent ? styles.dealer : ""} ${selected ? styles.tenpai : ""} ${isReference ? styles.comparisonSeat : ""} ${opening ? styles.openingSeat : ""}`;
           return draw ? (
             <button key={memberId} type="button" className={`${seatClass} ${styles.drawSeat}`}
@@ -157,6 +163,16 @@ export function LiveTable({ draft, state, getName, roundChanges, mutationDisable
             </>
           )}
         </div>
+        {openingIndex >= 0 && (
+          <div className={styles.openingEdge} data-position={edgePositions[openingIndex]}
+            role="status" aria-label={`開門：${openingWind}家、${getName(draft.order[openingIndex])}の山`}>
+            <span className={styles.openingEdgeBadge} aria-hidden="true">
+              <span className={styles.openingEdgeArrow}>{edgeArrows[openingIndex]}</span>
+              <strong>{openingWind}</strong>
+              <small>開門</small>
+            </span>
+          </div>
+        )}
       </section>
     </div>
   );
