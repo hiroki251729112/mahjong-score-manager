@@ -6,11 +6,14 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import {
   DEFAULT_MUSIC, MAX_MUSIC_BYTES, audioDuration, deleteMusicTrack, downloadMusic, loadMusicSettings,
-  loadMusicTracks, musicTime, replaceMusic, saveMusicSettings, updateMusicTrack,
+  loadMusicTracks, loadMemberMusicSettings, musicTime, replaceMusic, saveMusicSettings, updateMusicTrack,
+  saveMemberMusicSettings, setRandomTrackEnabled,
 } from "@/lib/riichi-music";
-import type { MusicSettings, MusicTrack } from "@/lib/riichi-music";
+import type { MemberMusicSettings, MusicSettings, MusicTrack } from "@/lib/riichi-music";
 import { MAX_VIDEO_BYTES, musicEnd, prepareMusicImport, trimLargeMusic, validateMusicRange } from "@/lib/music-media";
 import type { LocalMusic } from "@/lib/music-media";
+import { DEFAULT_MEMBER_MUSIC, MAX_TRACKS_PER_MEMBER, fixedMusicTrack, nextMusicSlot } from "@/lib/music-selection";
+import type { MemberMusicPreference } from "@/lib/music-selection";
 import { MusicVolume } from "@/lib/music-volume";
 import { MusicSettingsAutosave } from "@/lib/music-settings-autosave";
 import type { SaveStatus } from "@/lib/music-settings-autosave";
@@ -39,7 +42,14 @@ export default function SettingsPage() {
   const [err, setErr] = useState("");
   const lock = useRef(false);
   const [memberId, setMemberId] = useState<number | null>(null);
-  const selected = tracks.find(t => t.member_id === memberId) ?? null;
+  const [editingSlot, setEditingSlot] = useState<number | null>(null);
+  const [memberMusic, setMemberMusic] = useState<MemberMusicSettings[]>([]);
+  const memberTracks = tracks.filter(t => t.member_id === memberId).sort((a,b) => a.slot-b.slot);
+  const preference = memberMusic.find(p => p.member_id === memberId) ?? DEFAULT_MEMBER_MUSIC;
+  const fixedTrack = fixedMusicTrack(memberTracks, preference);
+  const freeSlot = nextMusicSlot(memberTracks);
+  const totalBytes = tracks.reduce((sum, track) => sum + track.size_bytes, 0);
+  const selected = memberTracks.find(t => t.slot === editingSlot) ?? null;
   const [chosen, setChosen] = useState<ChosenFile | null>(null);
   const [title, setTitle] = useState("");
   const [start, setStart] = useState(0);
@@ -57,9 +67,13 @@ export default function SettingsPage() {
   const [previewTime, setPreviewTime] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLElement>(null);
+  const trackEditor = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (memberId !== null) editor.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [memberId]);
+  useEffect(() => {
+    if (editingSlot !== null) trackEditor.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [editingSlot]);
 
   useEffect(() => {
     let active = true;
@@ -67,8 +81,8 @@ export default function SettingsPage() {
       try {
         const { data: { user }, error: authError } = await supabase.auth.getUser();
         if (!user || authError) { if (active) router.replace("/login"); return; }
-        const [music, allTracks, memberResult] = await Promise.all([
-          loadMusicSettings(user.id), loadMusicTracks(user.id),
+        const [music, allTracks, memberPrefs, memberResult] = await Promise.all([
+          loadMusicSettings(user.id), loadMusicTracks(user.id), loadMemberMusicSettings(user.id),
           supabase.from("members").select("id,name").eq("user_id", user.id).order("name"),
         ]);
         if (memberResult.error) throw memberResult.error;
@@ -80,8 +94,9 @@ export default function SettingsPage() {
           value => saveMusicSettings(user.id, value),
           status => { if (active) setSaveStatus(status); });
         setTracks(allTracks);
+        setMemberMusic(memberPrefs);
       } catch (e) {
-        if (active) setLoadError("設定を読み込めませんでした。立直音楽用のSQLの実行状況を確認してください。" + "（" + errorText(e) + "）");
+        if (active) setLoadError("設定を読み込めませんでした。立直音楽の複数曲対応SQLの実行状況を確認してください。" + "（" + errorText(e) + "）");
       } finally { if (active) setLoading(false); }
     })();
     return () => { active = false; };
@@ -149,18 +164,54 @@ export default function SettingsPage() {
   };
 
   const clearMessages = () => { setNotice(""); setErr(""); };
-  const chooseMember = (id: number) => {
-    if (lock.current) return;
+  const resetEditor = (slot: number | null, track?: MusicTrack) => {
+    previewGeneration.current++;
     preview.current?.pause();
-    const track = tracks.find(t => t.member_id === id);
-    setMemberId(id); setChosen(null); setTitle(track?.title ?? ""); setStart(track?.start_seconds ?? 0);
+    setEditingSlot(slot); setChosen(null); setTitle(track?.title ?? ""); setStart(track?.start_seconds ?? 0);
     setEnd(track ? musicEnd(track) : 0);
     if (fileInput.current) fileInput.current.value = "";
     clearMessages();
   };
+  const mayDiscard = () => {
+    const dirty = chosen || (selected && (title !== selected.title || start !== selected.start_seconds || end !== musicEnd(selected)));
+    return !dirty || window.confirm("保存していない曲の変更を破棄して移動しますか？");
+  };
+  const chooseMember = (id: number) => {
+    if (lock.current || !mayDiscard()) return;
+    setMemberId(id);
+    resetEditor(null);
+  };
+  const openTrack = (slot: number, track?: MusicTrack) => {
+    if (lock.current) return;
+    if (editingSlot === slot) { trackEditor.current?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+    if (!mayDiscard()) return;
+    resetEditor(slot, track);
+  };
+  const changeMemberPreference = async (patch: Partial<MemberMusicPreference>) => {
+    if (memberId === null || lock.current) return;
+    lock.current = true; setBusy(true); clearMessages();
+    try {
+      const changed = await saveMemberMusicSettings(userId, memberId, {
+        mode: preference.mode, fixed_slot: fixedTrack?.slot ?? preference.fixed_slot, ...patch,
+      });
+      setMemberMusic(previous => [...previous.filter(p => p.member_id !== memberId), changed]);
+      setNotice("再生設定を保存しました。");
+    } catch (e) { setErr(errorText(e)); }
+    finally { lock.current = false; setBusy(false); }
+  };
+  const changeRandomTrack = async (track: MusicTrack, enabled: boolean) => {
+    if (lock.current) return;
+    lock.current = true; setBusy(true); clearMessages();
+    try {
+      const changed = await setRandomTrackEnabled(track, enabled);
+      setTracks(previous => previous.map(t => t.member_id === changed.member_id && t.slot === changed.slot ? changed : t));
+      setNotice("ランダム対象を保存しました。");
+    } catch (e) { setErr(errorText(e)); }
+    finally { lock.current = false; setBusy(false); }
+  };
 
   const chooseFile = async (file: File | undefined) => {
-    if (!file || lock.current) return;
+    if (!file || editingSlot === null || lock.current) return;
     lock.current = true; setBusy(true); clearMessages();
     previewGeneration.current++;
     preview.current?.pause();
@@ -179,7 +230,7 @@ export default function SettingsPage() {
   };
 
   const saveTrack = async () => {
-    if (memberId === null || lock.current || (!chosen && !selected)) return;
+    if (memberId === null || editingSlot === null || lock.current || (!chosen && !selected)) return;
     lock.current = true; setBusy(true); clearMessages();
     previewGeneration.current++;
     preview.current?.pause();
@@ -198,11 +249,11 @@ export default function SettingsPage() {
           trimmed = true;
           setWorkStatus("曲を保存中…"); setProgress(null);
         }
-        ({ track, warning } = await replaceMusic(userId, memberId, selected, file, title, length, from, to));
+        ({ track, warning } = await replaceMusic(userId, memberId, editingSlot, selected, file, title, length, from, to));
       } else {
         track = await updateMusicTrack(selected!, title, start, end);
       }
-      setTracks(previous => [...previous.filter(t => t.member_id !== memberId), track]);
+      setTracks(previous => [...previous.filter(t => t.member_id !== memberId || t.slot !== track.slot), track]);
       setChosen(null);
       setTitle(track.title); setStart(track.start_seconds); setEnd(musicEnd(track));
       setNotice((trimmed ? "指定範囲だけ切り出して保存しました。" : "曲を保存しました。") + (warning ? " " + warning : ""));
@@ -210,14 +261,28 @@ export default function SettingsPage() {
     finally { lock.current = false; setBusy(false); setWorkStatus(""); setProgress(null); }
   };
 
-  const deleteTrack = async () => {
-    if (!selected || lock.current || !window.confirm("登録した立直音楽を削除しますか？")) return;
+  const deleteTrack = async (target: MusicTrack) => {
+    if (lock.current || !window.confirm("「" + target.title + "」を削除しますか？")) return;
     lock.current = true; setBusy(true); clearMessages();
+    previewGeneration.current++;
     preview.current?.pause();
     try {
-      const warning = await deleteMusicTrack(selected);
-      setTracks(previous => previous.filter(t => t.member_id !== selected.member_id));
-      setChosen(null); setTitle(""); setStart(0); setEnd(0);
+      let warning = await deleteMusicTrack(target);
+      const remaining = memberTracks.filter(t => t.slot !== target.slot);
+      setTracks(previous => previous.filter(t => t.member_id !== target.member_id || t.slot !== target.slot));
+      if (editingSlot === target.slot) resetEditor(null);
+      // Persist the fallback when deleting the selected fixed track, so
+      // reusing the freed slot later does not silently switch the fixed song.
+      if (fixedTrack?.slot === target.slot || preference.fixed_slot === target.slot) {
+        try {
+          const updated = await saveMemberMusicSettings(userId, target.member_id, {
+            mode: preference.mode, fixed_slot: remaining[0]?.slot ?? 1,
+          });
+          setMemberMusic(previous => [...previous.filter(p => p.member_id !== target.member_id), updated]);
+        } catch {
+          warning += " 固定曲の変更を保存できませんでした。設定を確認してください。";
+        }
+      }
       setNotice("曲を削除しました。" + (warning ? " " + warning : ""));
     } catch (e) { setErr(errorText(e)); }
     finally { lock.current = false; setBusy(false); }
@@ -332,18 +397,27 @@ export default function SettingsPage() {
           </section>
           <section className={card}>
             <h2 className="text-lg font-bold">メンバー別の曲</h2>
+            <div className="rounded-xl border border-[#365c42] bg-[#191f1b] p-3 space-y-2">
+              <div className="flex justify-between gap-2 text-sm"><span>登録曲の容量</span><strong className="tabular-nums">{(totalBytes / 1_000_000).toFixed(1)} MB</strong></div>
+              <div className="h-2 rounded-full bg-[#303930] overflow-hidden" aria-label="無料枠1GBに対する登録曲の容量"><div className="h-full rounded-full bg-[#508b65]" style={{width: Math.min(100,totalBytes / 1_000_000_000 * 100) + "%"}} /></div>
+              <div className="flex justify-between gap-2 text-xs text-gray-500"><span>{tracks.length}曲</span><span>無料枠 1GB（目安）</span></div>
+              <p className="text-xs text-gray-500">他のファイルやアカウントの使用量は含みません。</p>
+              {totalBytes >= 800_000_000 && <p className="text-xs text-[#fbbf24]">保存容量が上限に近づいています。</p>}
+            </div>
             {!members.length && <p className="text-sm text-gray-500">メンバー管理でメンバーを追加してください。</p>}
             <div className="divide-y divide-[#333333]">
               {members.map(member => {
-                const track = tracks.find(t => t.member_id === member.id);
+                const songs = tracks.filter(t => t.member_id === member.id);
+                const pref = memberMusic.find(p => p.member_id === member.id) ?? DEFAULT_MEMBER_MUSIC;
+                const fixed = fixedMusicTrack(songs, pref);
                 return (
                   <button type="button" key={member.id} className={`flex w-full items-center gap-3 rounded-lg p-3 text-left disabled:opacity-50 ${memberId === member.id ? "bg-[#193b29]" : ""}`}
                     onClick={() => chooseMember(member.id)} disabled={busy} aria-pressed={memberId === member.id}>
                     <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[#22362a] text-xl text-[#a7dfb8]">♪</span>
                     <span className="min-w-0 flex-1"><strong className="block break-words">{member.name}</strong>
-                      <span className="block truncate text-sm text-gray-500">{track ? track.title : "未登録"}</span>
+                      <span className="block truncate text-sm text-gray-500">{songs.length ? (pref.mode === "random" ? `ランダム：${songs.filter(t => t.random_enabled).length}曲対象` : fixed?.title) : "未登録"}</span>
                     </span>
-                    <span className="shrink-0 text-sm text-[#a7dfb8]">{track ? "変更" : "登録"}</span>
+                    <span className="shrink-0 text-sm text-[#a7dfb8]">{songs.length}/{MAX_TRACKS_PER_MEMBER}曲</span>
                   </button>
                 );
               })}
@@ -353,8 +427,52 @@ export default function SettingsPage() {
             <section ref={editor} className={card}>
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-lg font-bold break-all">{members.find(m => m.id === memberId)?.name}の立直音楽</h2>
-                <button className={button} disabled={busy} onClick={() => { preview.current?.pause(); setMemberId(null); setChosen(null); clearMessages(); }}>閉じる</button>
+                <button className={button} disabled={busy} onClick={() => { if (!mayDiscard()) return; resetEditor(null); setMemberId(null); }}>閉じる</button>
               </div>
+              <fieldset disabled={busy} className="space-y-2">
+                <legend className="text-sm font-semibold">再生方法</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {([{ value: "fixed", label: "曲を指定" }, { value: "random", label: "ランダム" }] as const).map(option => (
+                    <button key={option.value} type="button" aria-pressed={preference.mode === option.value}
+                      className={button + (preference.mode === option.value ? " bg-[#193b29] border-[#86c99d] text-[#a7dfb8]" : " bg-[#222222]")}
+                      onClick={() => { if (preference.mode !== option.value) void changeMemberPreference({ mode: option.value }); }}>{option.label}</button>
+                  ))}
+                </div>
+              </fieldset>
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <strong>登録曲</strong><span className="tabular-nums text-gray-500">{memberTracks.length}/{MAX_TRACKS_PER_MEMBER}曲 · {(memberTracks.reduce((sum,t) => sum + t.size_bytes,0)/1_000_000).toFixed(1)} MB</span>
+              </div>
+              {preference.mode === "random" && <p className="text-xs text-gray-500">{memberTracks.filter(t => t.random_enabled).length}曲をランダム再生の対象に選択中</p>}
+              {preference.mode === "random" && !memberTracks.some(t => t.random_enabled) && memberTracks.length > 0 && <p className="text-xs text-[#fbbf24]">選択中の曲がありません。立直時は再生されません。</p>}
+              <div className="space-y-2">
+                {memberTracks.map(track => {
+                  const checked = preference.mode === "random" ? track.random_enabled : fixedTrack?.slot === track.slot;
+                  return (
+                    <div key={track.slot} className={"rounded-xl border p-3 space-y-2 " + (checked ? "border-[#86c99d] bg-[#193b29]" : "border-[#365c42] bg-[#222222]")}>
+                      <label className="flex gap-3 items-center">
+                        <input type={preference.mode === "random" ? "checkbox" : "radio"} name="member-track-selection" checked={checked}
+                          className="h-5 w-5 shrink-0 accent-[#86c99d]" disabled={busy}
+                          aria-label={track.title + (preference.mode === "random" ? "をランダム対象にする" : "を固定曲にする")}
+                          onChange={e => { if (preference.mode === "random") void changeRandomTrack(track, e.target.checked); else if (e.target.checked) void changeMemberPreference({ fixed_slot: track.slot }); }} />
+                        <span className="min-w-0 flex-1"><strong className="block break-words">{track.title}</strong><span className="text-xs text-gray-500">{musicTime(musicEnd(track) - track.start_seconds)} · {(track.size_bytes / 1_000_000).toFixed(2)} MB</span></span>
+                      </label>
+                      <div className="flex justify-end gap-2">
+                        <button type="button" className={button + " !py-2"} disabled={busy} onClick={() => openTrack(track.slot, track)}>{editingSlot === track.slot ? "編集中" : "編集・試聴"}</button>
+                        <button type="button" className={button + " !py-2 text-[#fb7185]"} disabled={busy} onClick={() => void deleteTrack(track)}>削除</button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <button type="button" className={primary + " w-full"} disabled={busy || freeSlot === null} onClick={() => { if (freeSlot !== null) openTrack(freeSlot); }}>
+                {freeSlot === null ? "10曲登録済み" : "＋ 曲を追加"}
+              </button>
+              {(notice || err) && <p role={err ? "alert" : "status"} className={`rounded-xl border p-3 text-sm ${err ? "border-[#6a353b] text-[#fb7185]" : "border-[#365c42] text-[#a7dfb8]"}`}>{err || notice}</p>}
+              {editingSlot !== null && <div ref={trackEditor} className="space-y-4 rounded-xl border border-[#365c42] bg-[#171c19] p-3">
+                <div className="flex justify-between items-center gap-2">
+                  <strong className="break-words">{selected ? "曲の編集" : "新しい曲を登録"}</strong>
+                  <button type="button" className={button + " !py-2"} disabled={busy} onClick={() => { if (mayDiscard()) resetEditor(null); }}>閉じる</button>
+                </div>
               <div className="space-y-2">
                 <a href={busy ? undefined : "tolmil://"} aria-disabled={busy}
                   onClick={e => { if (busy) { e.preventDefault(); return; } stopPreview(); }}
@@ -388,7 +506,7 @@ export default function SettingsPage() {
                 <p className="mt-1 text-xs text-gray-500">{chosen.extracted ? "音声抽出済み · " : ""}{chosen.file.name.split(".").pop()?.toUpperCase()} · {(chosen.file.size / (1024 * 1024)).toFixed(2)}MB · {musicTime(chosen.duration)}</p>
                 {chosen.file.size > MAX_MUSIC_BYTES && <p className="mt-2 text-xs text-[#fbbf24]">10MBを超えているため、再生範囲を短くしてください。保存時に指定範囲だけ切り出します。</p>}
               </div>}
-              {(notice || err) && <p role={err ? "alert" : "status"} className={`rounded-xl border p-3 text-sm ${err ? "border-[#6a353b] text-[#fb7185]" : "border-[#365c42] text-[#a7dfb8]"}`}>{err || notice}</p>}
+              {(notice || err) && <p aria-hidden="true" className={`rounded-xl border p-3 text-sm ${err ? "border-[#6a353b] text-[#fb7185]" : "border-[#365c42] text-[#a7dfb8]"}`}>{err || notice}</p>}
               {(chosen || selected) && (
                 <>
                   <label className="block space-y-2">
@@ -464,9 +582,10 @@ export default function SettingsPage() {
                   {chosen && <button className={`${button} w-full`} disabled={busy} onClick={() => {
                     stopPreview(); setChosen(null); setTitle(selected?.title ?? ""); setStart(selected?.start_seconds ?? 0); setEnd(selected ? musicEnd(selected) : 0); clearMessages();
                   }}>ファイル選択を取り消す</button>}
-                  {selected && !chosen && <button type="button" className={`${button} w-full text-[#fb7185]`} onClick={deleteTrack} disabled={busy}>登録曲を削除</button>}
+
                 </>
               )}
+              </div>}
             </section>
           )}
           <p className="text-xs text-gray-500">使用・保存する権利のある音源を登録してください。最大{MAX_MUSIC_BYTES / (1024 * 1024)}MB／曲。</p>

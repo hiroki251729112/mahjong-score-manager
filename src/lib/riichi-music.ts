@@ -1,15 +1,19 @@
 import { supabase } from "@/lib/supabase";
 import { MAX_MUSIC_BYTES, MUSIC_FILENAME_PATTERN, musicFileFormat, validateMusicFile, validateMusicRange } from "@/lib/music-media";
 export { MAX_MUSIC_BYTES } from "@/lib/music-media";
+import { MAX_TRACKS_PER_MEMBER } from "@/lib/music-selection";
+import type { MemberMusicPreference } from "@/lib/music-selection";
 
 export const MUSIC_BUCKET = "riichi-music";
 export type MusicSettings = { enabled: boolean; volume: number; priority: "first" | "latest" };
 export type MusicTrack = {
-  member_id: number; user_id: string; object_path: string; title: string;
+  member_id: number; slot: number; random_enabled: boolean; user_id: string; object_path: string; title: string;
   size_bytes: number; duration_seconds: number; start_seconds: number; end_seconds: number | null;
 };
 export const DEFAULT_MUSIC: MusicSettings = { enabled: false, volume: 50, priority: "latest" };
 const tracksTable = "riichi_music_tracks";
+const memberSettingsTable = "riichi_music_member_settings";
+export type MemberMusicSettings = MemberMusicPreference & { member_id: number; user_id: string };
 
 export async function loadMusicSettings(userId: string): Promise<MusicSettings> {
   const { data, error } = await supabase.from("riichi_music_settings")
@@ -27,9 +31,33 @@ export async function loadMusicTracks(userId: string, memberIds?: number[]): Pro
   if (memberIds && !memberIds.length) return [];
   let query = supabase.from(tracksTable).select("*").eq("user_id", userId);
   if (memberIds) query = query.in("member_id", memberIds);
-  const { data, error } = await query;
+  const { data, error } = await query.order("slot");
   if (error) throw error;
   return (data ?? []) as MusicTrack[];
+}
+
+export async function loadMemberMusicSettings(userId: string, memberIds?: number[]): Promise<MemberMusicSettings[]> {
+  if (memberIds && !memberIds.length) return [];
+  let query = supabase.from(memberSettingsTable).select("*").eq("user_id", userId);
+  if (memberIds) query = query.in("member_id", memberIds);
+  const { data, error } = await query;
+  if (error) throw error;
+  return (data ?? []) as MemberMusicSettings[];
+}
+
+export async function saveMemberMusicSettings(userId: string, memberId: number, preference: MemberMusicPreference) {
+  const row: MemberMusicSettings = { member_id: memberId, user_id: userId, ...preference };
+  const { data, error } = await supabase.from(memberSettingsTable).upsert(row, { onConflict: "member_id" }).select("*").single();
+  if (error || !data) throw error ?? new Error("再生設定を保存できませんでした。");
+  return data as MemberMusicSettings;
+}
+
+export async function setRandomTrackEnabled(track: MusicTrack, enabled: boolean) {
+  const { data, error } = await supabase.from(tracksTable).update({ random_enabled: enabled })
+    .eq("user_id", track.user_id).eq("member_id", track.member_id).eq("slot", track.slot)
+    .eq("object_path", track.object_path).select("*").maybeSingle();
+  if (error || !data) throw new Error("ランダム対象を更新できませんでした。画面を再読み込みしてください。");
+  return data as MusicTrack;
 }
 
 const blobs = new Map<string, Blob>();
@@ -91,19 +119,20 @@ async function removeObject(path: string) {
   const { error } = await supabase.storage.from(MUSIC_BUCKET).remove([path]);
   return error ? "不要になった音楽ファイルの削除に失敗しました。" : "";
 }
-async function currentTrack(userId: string, memberId: number) {
+async function currentTrack(userId: string, memberId: number, slot: number) {
   const { data, error } = await supabase.from(tracksTable).select("*")
-    .eq("user_id", userId).eq("member_id", memberId).maybeSingle();
+    .eq("user_id", userId).eq("member_id", memberId).eq("slot", slot).maybeSingle();
   if (error) throw error;
   return data as MusicTrack | null;
 }
 
-export async function replaceMusic(userId: string, memberId: number, previous: MusicTrack | null,
+export async function replaceMusic(userId: string, memberId: number, slot: number, previous: MusicTrack | null,
   file: File, title: string, duration: number, start: number, end: number): Promise<{ track: MusicTrack; warning: string }> {
   validateMusicFile(file); validateMusicRange(start, end, duration);
+  if (!Number.isInteger(slot) || slot < 1 || slot > MAX_TRACKS_PER_MEMBER) throw new Error("1人につき10曲まで登録できます。");
   const format = musicFileFormat(file.name)!;
   const path = `${userId}/${memberId}/${crypto.randomUUID()}.${format.extension}`;
-  const track: MusicTrack = { member_id: memberId, user_id: userId, object_path: path,
+  const track: MusicTrack = { member_id: memberId, slot, random_enabled: previous?.random_enabled ?? true, user_id: userId, object_path: path,
     title: title.trim().slice(0, 200) || "立直音楽", size_bytes: file.size, duration_seconds: duration, start_seconds: start, end_seconds: end >= duration ? null : end };
   const upload = await supabase.storage.from(MUSIC_BUCKET).upload(path, file, { contentType: format.mime, upsert: false });
   if (upload.error) {
@@ -111,35 +140,39 @@ export async function replaceMusic(userId: string, memberId: number, previous: M
     throw upload.error;
   }
   // Unique paths keep the old track intact until its replacement is committed.
+  const replacement = { ...track } as Partial<MusicTrack>;
+  delete replacement.random_enabled;
   const result = previous
-    ? await supabase.from(tracksTable).update(track).eq("member_id", memberId).eq("user_id", userId).eq("object_path", previous.object_path).select("*").maybeSingle()
+    ? await supabase.from(tracksTable).update(replacement).eq("member_id", memberId).eq("user_id", userId).eq("slot", slot).eq("object_path", previous.object_path).select("*").maybeSingle()
     : await supabase.from(tracksTable).insert(track).select("*").maybeSingle();
+  let committed = result.data as MusicTrack | null;
   if (result.error || !result.data) {
     let confirmed: MusicTrack | null;
-    try { confirmed = await currentTrack(userId, memberId); }
+    try { confirmed = await currentTrack(userId, memberId, slot); }
     catch { throw new Error("曲の保存結果を確認できません。画面を再読み込みしてください。"); }
     if (confirmed?.object_path !== path) {
       await removeObject(path).catch(() => "");
       throw new Error("曲を保存できませんでした。別の端末で変更していないか確認してください。");
     }
+    committed = confirmed;
   }
   remember(path, file);
   const warning = previous ? await removeObject(previous.object_path).catch(() => "旧ファイルの削除に失敗しました。") : "";
-  return { track, warning };
+  return { track: committed ?? track, warning };
 }
 
 export async function updateMusicTrack(track: MusicTrack, title: string, start: number, end: number) {
   validateMusicRange(start, end, track.duration_seconds);
   const updated = { title: title.trim().slice(0, 200) || track.title, start_seconds: start, end_seconds: end >= track.duration_seconds ? null : end };
   const { data, error } = await supabase.from(tracksTable).update(updated)
-    .eq("user_id", track.user_id).eq("member_id", track.member_id).eq("object_path", track.object_path).select("*").maybeSingle();
+    .eq("user_id", track.user_id).eq("member_id", track.member_id).eq("slot", track.slot).eq("object_path", track.object_path).select("*").maybeSingle();
   if (error || !data) throw new Error("曲の設定を更新できませんでした。画面を再読み込みしてください。");
   return data as MusicTrack;
 }
 
 export async function deleteMusicTrack(track: MusicTrack) {
   const result = await supabase.from(tracksTable).delete().eq("user_id", track.user_id)
-    .eq("member_id", track.member_id).eq("object_path", track.object_path).select("object_path").maybeSingle();
+    .eq("member_id", track.member_id).eq("slot", track.slot).eq("object_path", track.object_path).select("object_path").maybeSingle();
   if (result.error || !result.data) throw new Error("曲を削除できませんでした。画面を再読み込みしてください。");
   return await removeObject(track.object_path).catch(() => "音楽ファイルの削除に失敗しました。");
 }

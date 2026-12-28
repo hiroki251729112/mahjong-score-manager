@@ -937,7 +937,7 @@ export default function LiveMahjongPage() {
                   <h3>立直音楽</h3>
                   <div className={styles.menuRows}>
                     {music.enabled ? <button type="button" role="switch" aria-checked={!music.muted} className={styles.menuRow} onClick={music.toggleMute}>
-                      <span className={styles.menuIcon} aria-hidden="true">♪</span><span className={styles.menuLabel}><strong>立直音楽</strong><small>{music.playing ? `再生中：${getName(music.playing.member_id)}` : "この対局での再生"}</small></span><span className={`${styles.menuSwitch} ${!music.muted ? styles.menuSwitchOn : ""}`}>{music.muted ? "OFF" : "ON"}</span>
+                      <span className={styles.menuIcon} aria-hidden="true">♪</span><span className={styles.menuLabel}><strong>立直音楽</strong><small>{music.playing ? `再生中：${getName(music.playing.member_id)} · ${music.playing.title}` : "この対局での再生"}</small></span><span className={`${styles.menuSwitch} ${!music.muted ? styles.menuSwitchOn : ""}`}>{music.muted ? "OFF" : "ON"}</span>
                     </button> : <div className={styles.menuRow}><span className={styles.menuIcon} aria-hidden="true">♪</span><span className={styles.menuLabel}><strong>立直音楽</strong><small>{music.loading ? "読み込み中…" : music.failed ? "読み込めませんでした" : "ホームの設定で変更できます"}</small></span><span className={styles.menuSwitch}>OFF</span></div>}
                     {music.blocked && <button type="button" className={styles.menuRow} onClick={music.retry}><span className={styles.menuLabel}><strong>音楽を再生する</strong></span><span className={styles.menuChevron}>›</span></button>}
                   </div>
