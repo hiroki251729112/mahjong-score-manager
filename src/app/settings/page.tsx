@@ -68,11 +68,19 @@ export default function SettingsPage() {
   const fileInput = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLElement>(null);
   const trackEditor = useRef<HTMLDivElement>(null);
+  const trackList = useRef<HTMLDivElement>(null);
+  const returnToTrackList = useRef(false);
   useEffect(() => {
     if (memberId !== null) editor.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [memberId]);
   useEffect(() => {
-    if (editingSlot !== null) trackEditor.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (editingSlot !== null) {
+      trackEditor.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else if (returnToTrackList.current) {
+      // Wait until React has removed the editor and updated the list.
+      returnToTrackList.current = false;
+      trackList.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   }, [editingSlot]);
 
   useEffect(() => {
@@ -254,8 +262,8 @@ export default function SettingsPage() {
         track = await updateMusicTrack(selected!, title, start, end);
       }
       setTracks(previous => [...previous.filter(t => t.member_id !== memberId || t.slot !== track.slot), track]);
-      setChosen(null);
-      setTitle(track.title); setStart(track.start_seconds); setEnd(musicEnd(track));
+      returnToTrackList.current = true;
+      resetEditor(null);
       setNotice((trimmed ? "指定範囲だけ切り出して保存しました。" : "曲を保存しました。") + (warning ? " " + warning : ""));
     } catch (e) { setErr(errorText(e)); }
     finally { lock.current = false; setBusy(false); setWorkStatus(""); setProgress(null); }
@@ -439,7 +447,7 @@ export default function SettingsPage() {
                   ))}
                 </div>
               </fieldset>
-              <div className="flex items-center justify-between gap-2 text-sm">
+              <div ref={trackList} className="flex scroll-mt-4 items-center justify-between gap-2 text-sm">
                 <strong>登録曲</strong><span className="tabular-nums text-gray-500">{memberTracks.length}/{MAX_TRACKS_PER_MEMBER}曲 · {(memberTracks.reduce((sum,t) => sum + t.size_bytes,0)/1_000_000).toFixed(1)} MB</span>
               </div>
               {preference.mode === "random" && <p className="text-xs text-gray-500">{memberTracks.filter(t => t.random_enabled).length}曲をランダム再生の対象に選択中</p>}
